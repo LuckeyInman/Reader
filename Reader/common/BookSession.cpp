@@ -9,6 +9,8 @@
 #include "Utils.h"
 #include "Logger.h"
 #include <memory>
+#include <shellapi.h>
+#include <cwctype>
 
 BookSession::BookSession(HWND hWnd)
     : m_hWnd(hWnd)
@@ -94,6 +96,23 @@ void BookSession::open(int index)
 
 void BookSession::open(const std::wstring& fileName, bool forced)
 {
+    std::wstring suffix = Utils::fileExt(fileName);
+    for (auto& c : suffix) c = towlower(c);
+    for (auto ext : { L".pdf", L".docx", L".odt", L".fodt", L".pptx", L".fb2",
+                      L".fb2z", L".fbz", L".html", L".htm", L".xhtml" })
+    {
+        if (suffix != ext) continue;
+        wchar_t module[MAX_PATH] = {};
+        DWORD count = GetModuleFileNameW(nullptr, module, MAX_PATH);
+        if (!count || count >= MAX_PATH) return;
+        std::wstring app(module);
+        app.resize(app.find_last_of(L"\\") + 1);
+        app += L"Study.exe";
+        std::wstring args = L"\"" + fileName + L"\"";
+        if ((INT_PTR)ShellExecuteW(m_hWnd, L"open", app.c_str(), args.c_str(), nullptr, SW_SHOWNORMAL) <= 32)
+            MessageBoxW(m_hWnd, L"请将 Study.exe 和依赖文件与 Reader.exe 一起解压。", L"Reader", MB_ICONERROR);
+        return;
+    }
     if (!forced && m_book && m_book->fileName() == fileName) return;
 
     close();
@@ -117,8 +136,8 @@ void BookSession::open(const std::wstring& fileName, bool forced)
             return;
         }
 
-        std::wstring ext = Utils::fileExt(fileName);
-        if (ext == L".txt")
+        const auto& ext = suffix;
+        if (ext == L".txt" || ext == L".md" || ext == L".markdown" || ext == L".log" || ext == L".text")
         {
             m_book = new BookText(fileName);
         }
@@ -126,7 +145,7 @@ void BookSession::open(const std::wstring& fileName, bool forced)
         {
             m_book = new BookEpub(fileName);
         }
-        else if (ext == L".mobi")
+        else if (ext == L".mobi" || ext == L".azw" || ext == L".azw3" || ext == L".prc")
         {
             m_book = new BookMobi(fileName);
         }

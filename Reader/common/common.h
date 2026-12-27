@@ -28,10 +28,10 @@
 #define MAX_CUSTOMCOLORS_COUNT      (16)
 #define DEFAULT_TEXT_COLOR          (RGB(0, 0, 0))
 #define DEFAULT_TEXTBG_COLOR        (RGB(255, 255, 255))
-#define SOURCE_ADDRESS              (L"https://github.com/binbyu/Reader")
-#define BOOKSOURCE_MANUAL_DOC       (L"https://github.com/binbyu/Reader/blob/master/doc/bs.md")
-#define BOOKSOURCE_SAMPLE_FILE      ("https://raw.githubusercontent.com/binbyu/Reader/refs/heads/master/misc/bs.json")
-#define VERSION_INFO_URL            ("https://raw.githubusercontent.com/binbyu/Reader/refs/heads/master/misc/version.json")
+#define SOURCE_ADDRESS              (L"https://github.com/LuckeyInman/Reader")
+#define BOOKSOURCE_MANUAL_DOC       (L"https://github.com/LuckeyInman/Reader/blob/master/doc/bs.md")
+#define BOOKSOURCE_SAMPLE_FILE      ("https://raw.githubusercontent.com/LuckeyInman/Reader/refs/heads/master/misc/bs.json")
+#define VERSION_INFO_URL            ("https://raw.githubusercontent.com/LuckeyInman/Reader/refs/heads/master/misc/version.json")
 #define MAX_LOADSTRING              (1024)
 #define MAX_URL_LENGTH              (1024)
 #define DEFAULT_DPI                 (96)
@@ -81,6 +81,7 @@
 #define WM_USER_END                 (WM_USER_BEGIN + 0xff)
 
 // custom menu ids
+#define IDM_STUDY                   32805
 #define IDM_USER_BEGIN              (0x9000)
 #define IDM_OPEN_BEGIN              (IDM_USER_BEGIN + 1)
 #define IDM_OPEN_END                (IDM_OPEN_BEGIN + 0x2000)

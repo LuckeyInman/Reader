@@ -6,6 +6,27 @@
 #include "Logger.h"
 #include "Settings.h"
 
+// Keep paging and reverse scrolling on the same measure at every DPI.
+static void fitPage(LayoutConfig& style, int width, int height)
+{
+    if (width <= 0) return;
+    style.borderL = min(style.borderL, width / 5);
+    style.borderR = min(style.borderR, width / 5);
+    if (height > 0)
+    {
+        style.borderT = min(style.borderT, height / 5);
+        style.borderB = min(style.borderB, height / 5);
+    }
+    int column = 960;
+    DpiAwareness::instance().toPhysical(column);
+    int extra = width - style.borderL - style.borderR - column;
+    if (extra > 0)
+    {
+        style.borderL += extra / 2;
+        style.borderR += extra - extra / 2;
+    }
+}
+
 LayoutText::LayoutText()
     : LayoutBase()
     , m_stack(maxSearchLength())
@@ -22,6 +43,7 @@ int LayoutText::findPrevPageIndex(int end, int width, int height)
     m_config = Settings::instance().data().layout;
     DpiAwareness::instance().toPhysical(m_config);
 
+    fitPage(m_config, width, height);
     PageInfo pageInfo;
     pageInfo.start = end;
     pageInfo.length = 0;
@@ -150,6 +172,7 @@ int LayoutText::findPrevLineIndex(int end, int n, int width)
 
     m_config = Settings::instance().data().layout;
     DpiAwareness::instance().toPhysical(m_config);
+    fitPage(m_config, width, 0);
 
     const int readerW = width - m_config.borderL - m_config.borderR;
     if (readerW <= 0) return end;
@@ -216,6 +239,7 @@ PageInfo LayoutText::layout(int start, int width, int height)
     m_config = Settings::instance().data().layout;
     DpiAwareness::instance().toPhysical(m_config);
 
+    fitPage(m_config, width, height);
     PageInfo pageInfo;
     pageInfo.start = start;
     pageInfo.length = 0;

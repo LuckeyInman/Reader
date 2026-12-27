@@ -20,6 +20,8 @@
 #include "https.h"
 #endif
 #include <windowsx.h>
+#include <shlwapi.h>
+#include <shellapi.h>
 
 MainWin::MainWin(HINSTANCE hInstance)
     : Window(hInstance, config(hInstance), nullptr)
@@ -93,6 +95,7 @@ LRESULT MainWin::handleMessage(UINT message, WPARAM wParam, LPARAM lParam)
             case IDM_CLEAR:
                 result = onClear(message, wParam, lParam);
                 break;
+            case IDM_STUDY:
             case IDM_EXPORT:
                 result = onExport(message, wParam, lParam);
                 break;
@@ -503,6 +506,13 @@ LRESULT MainWin::onClose(UINT message, WPARAM wParam, LPARAM lParam)
 LRESULT MainWin::onSize(UINT message, WPARAM wParam, LPARAM lParam)
 {
     SendMessage(m_hStatusBar, WM_SIZE, wParam, lParam);
+    if (m_hStatusBar && wParam != SIZE_MINIMIZED)
+    {
+        RECT area = drawTextRect();
+        for (HWND tree : { m_hTreeView, m_hTreeMark })
+            if (tree && IsWindowVisible(tree))
+                MoveWindow(tree, 0, 0, area.right, area.bottom, TRUE);
+    }
     if (m_hEditCtrl && m_hEditCtrl->isEditing()) m_hEditCtrl->updateLayout();
     if (SIZE_RESTORED == wParam)
     {
@@ -990,7 +1000,8 @@ LRESULT MainWin::onDropFiles(UINT message, WPARAM wParam, LPARAM lParam)
 
     for (UINT i = 0; i < nFileCount; i++)
     {
-        DragQueryFileW(hDropInfo, i, fileName, sizeof(fileName));
+        if (DragQueryFileW(hDropInfo, i, nullptr, 0) >= MAX_PATH) continue;
+        DragQueryFileW(hDropInfo, i, fileName, MAX_PATH);
         if (GetFileAttributesW(fileName) & FILE_ATTRIBUTE_DIRECTORY)
         {
             continue;
@@ -1267,7 +1278,12 @@ LRESULT MainWin::onExport(UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (!m_session) return TRUE;
     auto* book = m_session->book();
-    if (!book) return TRUE;
+    bool study = LOWORD(wParam) == IDM_STUDY;
+    if (!book || !m_session->isValid())
+    {
+        if (study) MessageBoxW(m_hWnd, L"请先打开书籍。PDF 和办公文档可在阅读窗口直接导出。", L"Reader", MB_OK);
+        return TRUE;
+    }
     auto type = book->type();
     int total = book->chapterCount();
     int unfetch = 0;
@@ -1298,17 +1314,50 @@ LRESULT MainWin::onExport(UINT message, WPARAM wParam, LPARAM lParam)
     }
 
     wchar_t fileName[MAX_PATH] = { 0 };
-    wcscpy(fileName, book->bookName());
+    wcsncpy_s(fileName, book->bookName(), _TRUNCATE);
+    if (study) PathRemoveExtensionW(fileName);
     OPENFILENAME ofn = { 0 };
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = m_hWnd;
-    ofn.lpstrFilter = L"TEXT (*.txt)\0*.txt\0\0";
+    ofn.lpstrFilter = study ? L"Markdown (*.md)\0*.md\0\0" : L"TEXT (*.txt)\0*.txt\0\0";
     ofn.lpstrFile = fileName;
     ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrDefExt = L"txt";
+    ofn.lpstrDefExt = study ? L"md" : L"txt";
+    if (study) ofn.lpstrTitle = L"先保存正文副本，再选择分卷大小";
     ofn.Flags = OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT;
     if (!GetSaveFileName(&ofn)) return TRUE;
 
+    if (study)
+    {
+        if (_wcsicmp(fileName, book->fileName()) == 0 || _wcsicmp(PathFindExtensionW(fileName), L".md") != 0)
+        {
+            MessageBoxW(m_hWnd, L"请选择新的 .md 文件名。", L"Reader", MB_ICONWARNING);
+            return TRUE;
+        }
+        int n = WideCharToMultiByte(CP_UTF8, 0, book->text(), book->length(), nullptr, 0, nullptr, nullptr);
+        if (n <= 0) return TRUE;
+        std::string bytes(n, 0);
+        WideCharToMultiByte(CP_UTF8, 0, book->text(), book->length(), &bytes[0], n, nullptr, nullptr);
+        FILE* target = _wfopen(fileName, L"wbx");
+        if (!target)
+        {
+            MessageBoxW(m_hWnd, L"请选择未使用的文件名和可写目录。", L"Reader", MB_ICONWARNING);
+            return TRUE;
+        }
+        size_t written = fwrite(bytes.data(), 1, bytes.size(), target);
+        if (fclose(target) || written != bytes.size())
+        {
+            messageBox(IDS_EXPORT_FAILED, IDS_ERROR, MB_ICONERROR | MB_OK);
+            return TRUE;
+        }
+        wchar_t tool[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, tool, MAX_PATH);
+        PathRemoveFileSpecW(tool);
+        if (!PathAppendW(tool, L"Study.exe") ||
+            (INT_PTR)ShellExecuteW(m_hWnd, L"open", tool, (L"\"" + std::wstring(fileName) + L"\"").c_str(), nullptr, SW_SHOWNORMAL) <= 32)
+            MessageBoxW(m_hWnd, L"正文已保存。请检查 Study.exe 是否与 Reader.exe 一起解压。", L"Reader", MB_ICONWARNING);
+        return TRUE;
+    }
     FILE* fp = _wfopen(fileName, L"wb");
     if (!fp)
     {
@@ -1553,6 +1602,7 @@ LRESULT MainWin::onUpdateBooks(UINT message, WPARAM wParam, LPARAM lParam)
     int bookMenuId = IDM_OPEN_BEGIN;
     hFile = CreateMenu();
     AppendMenu(hFile, MF_STRING, IDM_OPEN, loadString(IDS_MENU_OPEN).c_str());
+    AppendMenu(hFile, MF_STRING, IDM_STUDY, L"拆分为 Markdown / NotebookLM…");
     AppendMenu(hFile, MF_SEPARATOR, 0, NULL);
 
     for (auto& book : m_data.books)
@@ -1720,9 +1770,9 @@ LRESULT MainWin::onOpenFile(UINT message, WPARAM wParam, LPARAM lParam)
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = m_hWnd;
 #ifdef ENABLE_NETWORK
-    ofn.lpstrFilter = L"Files (*.txt;*.epub;*.mobi;*.ol;*.web)\0*.txt;*.epub;*.mobi;*.ol;*.web\0\0";
+    ofn.lpstrFilter = L"书籍与文档\0*.txt;*.md;*.markdown;*.text;*.log;*.epub;*.mobi;*.prc;*.azw;*.azw3;*.pdf;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.docx;*.pptx;*.odt;*.fodt;*.ol;*.web\0PDF\0*.pdf\0\0";
 #else
-    ofn.lpstrFilter = L"Files (*.txt;*.epub;*.mobi)\0*.txt;*.epub;*.mobi\0\0";
+    ofn.lpstrFilter = L"书籍与文档\0*.txt;*.md;*.markdown;*.text;*.log;*.epub;*.mobi;*.prc;*.azw;*.azw3;*.pdf;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.docx;*.pptx;*.odt;*.fodt\0PDF\0*.pdf\0\0";
 #endif
     ofn.lpstrInitialDir = NULL;
     ofn.lpstrFile = szFileName;
@@ -2322,7 +2372,7 @@ RECT MainWin::drawTextRect()
     {
         RECT rcStatus;
         GetWindowRect(m_hStatusBar, &rcStatus);
-        rc.bottom -= rcStatus.bottom - rcStatus.top;
+        rc.bottom = max(0L, rc.bottom - (rcStatus.bottom - rcStatus.top));
     }
     return rc;
 }

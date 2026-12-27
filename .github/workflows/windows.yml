@@ -22,4 +22,5 @@ jobs:
             python Study/sample.py "$dir"
             $test = Start-Process "$edition/Study.exe" -ArgumentList "--test `"$dir`"" -Wait -PassThru
             if ($test.ExitCode) { Get-Content "$dir/error.txt"; exit 1 }
+          }
       - run: msbuild Reader.sln /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
