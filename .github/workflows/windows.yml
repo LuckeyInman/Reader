@@ -34,7 +34,7 @@ jobs:
             if ($edition -eq "Lite") { cargo build --release --locked --target $target --no-default-features }
             else { cargo build --release --locked --target $target }
             if ($LASTEXITCODE) { exit 1 }
-            $dir = New-Item -Type Directory "Reader-4.0.0-$arch-$edition"
+            $dir = New-Item -Type Directory "Reader-4.1.0-$arch-$edition"
             Copy-Item "target/$target/release/Reader.exe","GUIDE.md" -Destination $dir
             $exe = "$dir/Reader.exe"
             $out = New-Item -Type Directory "out-$edition"
@@ -68,7 +68,7 @@ jobs:
           path: dist/
           retention-days: 7
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && startsWith(github.event.head_commit.message, 'Release v4.0.0 ')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && startsWith(github.event.head_commit.message, 'Release v4.1.0 ')
     needs: windows
     permissions:
       contents: write
@@ -85,4 +85,4 @@ jobs:
           cd dist
           test "$(ls *.zip | wc -l)" = 4
           sha256sum *.zip > SHA256SUMS.txt
-          gh release create v4.0.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Reader 4.0.0 · Rust for Windows" --notes "全新 Rust 本地阅读器，单个 EXE。Windows 10/11，推荐 x64-Full。Lite 依赖系统 OCR 转换 PDF，Full 优先提取文字层。可按章节和长度拆分 Markdown，手动导入 NotebookLM。旧版在线书源、Legado 等仍请使用 3.2.0。[完整使用说明](https://github.com/LuckeyInman/Reader/blob/v4.0.0/GUIDE.md)"
+          gh release create v4.1.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Reader 4.1.0 · Rust for Windows" --notes "Rust 版恢复 300 × 500 初始窗口。新增在线书源、Legado、文字编辑和 NotebookLM 一键导入。个人账号需先配置可选 CLI，详见 [操作说明](https://github.com/LuckeyInman/Reader/blob/v4.1.0/GUIDE.md)。"

@@ -50,3 +50,7 @@ fn batch(args: &[std::ffi::OsString]) -> books::Result<()> {
     books::export(Path::new(&args[3]), &path, &text, limit)?;
     Ok(())
 }
+#[cfg(windows)]
+mod http;
+#[cfg(windows)]
+mod online;

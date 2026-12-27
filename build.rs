@@ -28,6 +28,8 @@ fn main() {
                 .unwrap();
             cc::Build::new()
                 .file("3rdparty/miniz/miniz.c")
+                .file("src/xpath.c")
+                .include("3rdparty/libxml2/inc")
                 .warnings(false)
                 .compile("miniz");
         }
