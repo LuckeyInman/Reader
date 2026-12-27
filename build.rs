@@ -11,5 +11,9 @@ fn main() {
             suffix
         );
         println!("cargo:rustc-link-lib=static=libmobi");
+        println!("cargo:rustc-link-search=native={}/3rdparty/libxml2/lib{}",env!("CARGO_MANIFEST_DIR"),suffix);
+        println!("cargo:rustc-link-lib=static=libxml2_a");
+        println!("cargo:rustc-link-lib=ws2_32");
+        if std::env::var("HOST").unwrap().contains("windows"){cc::Build::new().file("3rdparty/miniz/miniz.c").warnings(false).compile("miniz");}
     }
 }
