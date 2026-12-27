@@ -15,3 +15,18 @@ for i, obj in enumerate(objects, 1):
     xref += b"%010d 00000 n \n" % len(pdf)
     pdf += b"%d 0 obj\n%s\nendobj\n" % (i,obj)
 Path(sys.argv[1], "sample.pdf").write_bytes(pdf+xref+b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % len(pdf))
+
+import struct
+import zipfile
+import zlib
+
+def png(width):
+    def chunk(tag,data):
+        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
+    header=struct.pack(">IIBBBBB", width,12,8,2,0,0,0)
+    pixels=(b"\x00"+b"\x00\x40\xff"*width)*12
+    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",header)+chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b"")
+
+with zipfile.ZipFile(Path(sys.argv[1],"sample.cbz"),"w") as comic:
+    comic.writestr("10.png",png(10))
+    comic.writestr("2.png",png(2))

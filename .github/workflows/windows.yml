@@ -31,8 +31,8 @@ jobs:
           $arch = if ($target.StartsWith("i686")) { "x86" } else { "x64" }
           New-Item -Type Directory dist
           foreach ($edition in "Lite","Full") {
-            $features = if ($edition -eq "Lite") { @("--no-default-features") } else { @() }
-            cargo build --release --locked --target $target @features
+            if ($edition -eq "Lite") { cargo build --release --locked --target $target --no-default-features }
+            else { cargo build --release --locked --target $target }
             if ($LASTEXITCODE) { exit 1 }
             $dir = New-Item -Type Directory "Reader-4.0.0-$arch-$edition"
             Copy-Item "target/$target/release/Reader.exe","GUIDE.md" -Destination $dir
@@ -45,7 +45,7 @@ jobs:
               $test = Start-Process $exe -ArgumentList "--export sample.pdf `"$out`"" -Wait -PassThru
               if ($test.ExitCode -or !(Get-ChildItem $out -Recurse -Filter '*sample*.md' | Select-String 'Hello')) { throw "PDF export failed" }
             }
-            foreach ($sample in "$out/样本.txt","$pwd/sample.pdf") {
+            foreach ($sample in "$out/样本.txt","$pwd/sample.pdf","$pwd/sample.cbz") {
               $p = Start-Process $exe -ArgumentList "`"$sample`"" -PassThru
               try {
                 for ($i=0; $i -lt 60; $i++) {

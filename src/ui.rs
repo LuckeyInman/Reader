@@ -48,7 +48,7 @@ const RESET: usize = 17;
 const STOP: usize = 18;
 const LAST: usize = 19;
 const SCALE: [usize; 3] = [20000, 80000, 200000];
-const FILES:&str="书籍与文档\0*.txt;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
+const FILES:&str="书籍与文档\0*.txt;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.cbz;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
 const INTRO:&str="Reader    /    阅读与整理\r\n\r\n按 Ctrl + O 打开，或将一本书拖到窗口中。\r\n\r\n阅读    用目录跳转章节，输入关键词查找正文。PDF 可输入页码跳转。\r\n\r\n整理    在「导出」菜单选择分卷大小，保存 UTF-8 Markdown。\r\n\r\n学习    打开 NotebookLM，添加导出的分卷作为来源。";
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
@@ -147,7 +147,7 @@ unsafe fn menu() -> HMENU {
                 (21, "每卷 2 万字符"),
                 (22, "每卷 8 万字符"),
                 (23, "每卷 20 万字符"),
-                (STOP, "取消 PDF 导出"),
+                (STOP, "取消分页导出"),
                 (GUIDE, "NotebookLM 使用与导入"),
             ],
         ),
@@ -381,7 +381,8 @@ impl App {
     unsafe fn info(&self) {
         let mode = if let Some(f) = &self.frame {
             format!(
-                "PDF   {} / {} 页    ·    {}%",
+                "{}   {} / {} 页    ·    {}%",
+                books::extension(&self.file).to_ascii_uppercase(),
                 f.page + 1,
                 f.total,
                 self.zoom
@@ -430,7 +431,7 @@ impl App {
             return;
         }
         self.start(Box::new(move |_, _| {
-            if books::extension(&p) == "pdf" {
+            if pdf::supported(&p) {
                 let _rt = pdf::Runtime::init()?;
                 let frame = pdf::render(&p, n)?;
                 Ok(Output::Page(p, frame))
@@ -450,11 +451,11 @@ impl App {
         let text = self.text.clone();
         let limit = self.limit;
         self.start(Box::new(move |tx, cancel| {
-            let text = if books::extension(&file) == "pdf" {
+            let text = if pdf::supported(&file) {
                 let _rt = pdf::Runtime::init()?;
                 pdf::extract(&file, |i, n| {
                     let _ = tx.send(Output::Progress(format!(
-                        "提取 PDF   {i} / {n} 页    ·    可在导出菜单取消"
+                        "提取文字   {i} / {n} 页    ·    可在导出菜单取消"
                     )));
                     !cancel.load(Ordering::Relaxed)
                 })?
@@ -595,7 +596,7 @@ impl App {
                         self.controls[TOC],
                         CB_ADDSTRING,
                         0,
-                        wide("PDF · 输入页码跳转").as_ptr() as isize,
+                        wide("输入页码跳转").as_ptr() as isize,
                     );
                     SendMessageW(self.controls[TOC], CB_SETCURSEL, 0, 0);
                 }

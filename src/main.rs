@@ -40,7 +40,7 @@ fn batch(args: &[std::ffi::OsString]) -> books::Result<()> {
         return Err("分卷长度应为 1000 到 500000".into());
     }
     let text = match books::extension(&path).as_str() {
-        "pdf" => {
+        _ if pdf::supported(&path) => {
             let _rt = pdf::Runtime::init()?;
             pdf::extract(&path, |_, _| true)?
         }

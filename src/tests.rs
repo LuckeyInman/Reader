@@ -85,3 +85,13 @@ fn system_pdf() {
     #[cfg(feature = "full")]
     assert!(pdf::extract(&file, |_, _| true).unwrap().contains("Hello"));
 }
+
+#[cfg(windows)]
+#[test]
+fn comic_order() {
+    let _rt = crate::pdf::Runtime::init().unwrap();
+    let file = std::env::current_dir().unwrap().join("sample.cbz");
+    let a = crate::pdf::render(&file, 0).unwrap();
+    let b = crate::pdf::render(&file, 1).unwrap();
+    assert_eq!((a.width, b.width, a.total), (2, 10, 2));
+}
