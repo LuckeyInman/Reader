@@ -11,4 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
+
+      - name: Compile and test both editions
+        run: |
+          foreach ($edition in "Lite","Full") {
+            $full = ($edition -eq "Full").ToString()
+            msbuild Study/Study.csproj /restore /t:Rebuild /p:Full=$full /p:Configuration=Release /p:OutDir="$pwd/$edition/" /verbosity:minimal
+            if ($LASTEXITCODE) { exit 1 }
+            $dir = (New-Item -Type Directory "test-$edition").FullName
+            python Study/sample.py "$dir"
+            $test = Start-Process "$edition/Study.exe" -ArgumentList "--test `"$dir`"" -Wait -PassThru
+            if ($test.ExitCode) { Get-Content "$dir/error.txt"; exit 1 }
       - run: msbuild Reader.sln /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
