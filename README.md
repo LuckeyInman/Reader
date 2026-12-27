@@ -1,165 +1,49 @@
-# Reader
+# Reader · Rust for Windows
 
-<p align="center">
-  <img src="doc/images/reader.ico" alt="Reader Logo" width="80" height="80" onerror="this.style.display='none'"/>
-</p>
+[下载最新版](https://github.com/LuckeyInman/Reader/releases/latest) · [阅读、分卷和 NotebookLM 导入](GUIDE.md) · [版本记录](CHANGELOG.md)
 
-<p align="center">
-  <strong>基于 Win32 API 开发的原生 Windows 电子书阅读器</strong><br>
-  轻量简洁 · 低资源占用 · 支持本地与在线阅读
-</p>
+Reader 4.0 是用 Rust 和 Win32 编写的本地电子书阅读器。解压后只需运行 Reader.exe，不用另装 .NET、浏览器内核或 PDF 阅读器。适用于 Windows 10 2004 及以上版本和 Windows 11。
 
-<p align="center">
-  <a href="https://github.com/LuckeyInman/Reader/releases"><img src="https://img.shields.io/github/v/release/LuckeyInman/Reader?color=blue&label=Release" alt="Release"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-更新日志-blue.svg" alt="Changelog"></a>
-  <a href="https://github.com/LuckeyInman/Reader/stargazers"><img src="https://img.shields.io/github/stars/LuckeyInman/Reader?color=brightgreen" alt="Stars"></a>
-  <a href="https://github.com/LuckeyInman/Reader/blob/master/LICENSE"><img src="https://img.shields.io/badge/License-Open%20Source-orange.svg" alt="License"></a>
-  <img src="https://img.shields.io/badge/Platform-Windows-lightgrey.svg" alt="Platform">
-</p>
+| 选择 | 功能 |
+| --- | --- |
+| x64 Full | 推荐。优先提取 PDF 文字层，空白页尝试 Windows OCR |
+| x64 Lite | 包更小。阅读 PDF 使用系统渲染，转为文字依赖 Windows OCR |
+| x86 Full / Lite | 适合 32 位 Windows |
 
-<p align="center">
-  <a href="#-核心功能">核心功能</a> •
-  <a href="#-下载与版本说明">下载与版本</a> •
-  <a href="#-使用指南与相关文档">文档指南</a> •
-  <a href="#-常用快捷键">快捷键</a> •
-  <a href="CHANGELOG.md">更新日志</a> •
-  <a href="#-免责声明">免责声明</a>
-</p>
+- 打开 EPUB、MOBI、AZW3、FB2、TXT、Markdown、PDF、CBZ、图片、HTML、DOCX、ODT、PPTX 等。具体限制见[格式列表](GUIDE.md#文件支持)。
+- 使用目录、正文查找、书签、进度恢复、全屏、夜间纸色和自动翻页。工具栏随宽度换行，正文栏限制最大行宽，适配多显示器 DPI。
+- Ctrl + E 导出 UTF-8 Markdown，每卷约 2、8 或 20 万字符。可在 Windows 上用命令行批量转换。
+- 点击 NotebookLM 查看步骤并打开网站。手动添加来源，书籍内容不会自动上传。
 
----
+## 构建和测试
 
-## 📖 项目简介
+使用 Windows、Rust stable MSVC、Visual Studio 2022 C++ 桌面开发组件、Windows SDK。运行测试前用 Python 3 生成不含第三方内容的 PDF、CBZ 样例。
 
-**Reader** 是一款开源、免费的 Windows 平台轻量级小说阅读器。程序基于原生 Win32 API 与 C/C++ 开发，主程序使用静态运行库，体积小巧，启动迅速，内存资源占用低。
+```powershell
+$env:RUSTFLAGS = "-C target-feature=+crt-static"
+python sample.py .
+cargo test --locked
+cargo test --locked --no-default-features
+cargo build --locked --release
+# Lite
+cargo build --locked --release --no-default-features
+```
 
-软件支持本地主流电子书格式（TXT、EPUB、MOBI），支持基于规则的在线书源解析与阅读，并支持接入局域网内的开源阅读 (Legado) Web 服务。同时提供了细致的排版设置、无边框显示、窗口透明度调节及便捷的快速隐藏功能，适合多场景下的阅读使用。
+也可运行 rebuild.bat 生成两种架构的四个便携版。CI 会验证窗口启动、文档打开、Markdown 导出和 PDF 渲染。可执行文件只在 Windows 上构建，Linux 上可用 cargo test 测试通用解析逻辑。
 
----
+## 代码结构
 
-## ✨ 核心功能
+| 路径 | 用途 |
+| --- | --- |
+| src/main.rs、src/ui.rs | Rust 入口、命令行工具、原生窗口和后台任务 |
+| src/books.rs | 编码、压缩文档、EPUB 书脊、Markdown 分卷 |
+| src/pdf.rs | Windows PDF、位图、CBZ、OCR 与 Full 版文字提取 |
+| src/kindle.rs、build.rs | 对接项目既有 libmobi、libxml2、miniz，嵌入应用图标和清单 |
+| Reader、Study、Reader.sln | 保留的 3.x 源码。4.0 构建只沿用 Reader/res/book.ico，不依赖旧版程序 |
+| README-v3.md、rebuild-v3.bat | 旧版说明与构建脚本 |
 
-- **轻量原生**：基于 C/C++ 与 Win32 API 开发，无臃肿依赖，系统资源开销极小。
-- **本地阅读格式支持**：
-  - 支持 `TXT` 文件，内置文本编码自动识别机制，避免繁体与非中文系统的乱码问题。
-  - 支持 `EPUB`、`MOBI` 格式电子书解析与阅读。
-- **在线书源阅读**：
-  - 支持基于 XPath 规则的自定义书源配置，可抓取并阅读网络连载小说。
-  - 支持简易模式：可直接输入小说目录页 URL 自动提取章节，无需事先编写书源。
-  - 支持正文文本过滤（关键字过滤、正则表达式匹配），去除无用文本与广告信息。
-  - 支持手动刷新连载目录（`F5`）与章节内容（`Ctrl + F5`）。
-- **局域网 Web 阅读**：
-  - 支持接入局域网内「开源阅读 (Legado)」的 Web 服务，便于在 PC 端无缝阅读移动端书库。
-- **窗口与显示调节**：
-  - 支持无边框极简模式（`F12`）、全屏模式（`F11`）。
-  - 支持窗口透明度与字体透明度调节（无边框模式下支持背景全透明、文字不透明显示）。
-  - 支持快速隐藏窗口（`Alt + H`，或鼠标左右键同时按下）、鼠标移出窗口自动隐藏。
-  - 支持自动翻页、左右侧区域点击翻页及滚轮平滑滚动。
-- **排版与渲染**：
-  - 绘图引擎支持 Direct2D 硬件加速，旧版操作系统自动降级兼容 GDI+。
-  - 丰富的排版参数调节：字体、字号、颜色、字距、行距、段距、内边距、压缩空行、首行缩进及英文自动换行（Word wrap）。
-  - 支持背景纯色、取色器与背景图片平铺。
-  - 支持自定义正则表达式解析小说章节目录。
-- **转换工具**：
-  - 提供辅助转换工具 [`tool/olweb2txt.exe`](tool/olweb2txt.exe)，可将程序缓存的 `.ol` 和 `.web` 文件转换为标准 `.txt` 纯文本文件。
+## 版本范围
 
----
+4.0 聚焦本地阅读和资料整理。在线书源、Legado、.ol / .web 缓存和文字编辑仍由 [3.2.0](https://github.com/LuckeyInman/Reader/releases/tag/v3.2.0) 提供。两个版本可并行使用，阅读进度独立保存。
 
-## 🚀 下载与版本说明
-
-[下载 Windows 版](https://github.com/LuckeyInman/Reader/releases/latest) · [阅读、转换和 NotebookLM 操作说明](GUIDE.md)
-
-3.2.0 面向 Windows 10/11，完整解压后运行 Reader.exe。Lite 使用系统 OCR，Full 增加 PDF 文字层提取。扩展阅读窗口使用 .NET Framework 4.8。支持 PDF、FB2、HTML、DOCX、PPTX、ODT 等，详见指南。
-
-> 详细的各版本演进历程与更新明细，请直接查阅：👉 **[CHANGELOG.md (版本更新日志)](CHANGELOG.md)**。
-
----
-
-## 📚 使用指南与相关文档
-
-- **[版本更新日志 (CHANGELOG.md)](CHANGELOG.md)**：查看最新功能、历史版本迭代及 Bug 修复记录。
-- **[书源配置说明 (doc/bs.md)](doc/bs.md)**：包含详细的书源规则说明、XPath 提取方法及参数配置教学。
-- **[书源参考模板 (misc/bs.json)](misc/bs.json)**：预置书源示例文件，可在软件“书源配置”页面通过“导入”功能加载。
-- **[缓存转换工具 (tool/olweb2txt.exe)](tool/olweb2txt.exe)**：可将缓存的 `.ol` / `.web` 文件转换为本地 `.txt` 格式。
-- **[完整使用说明 (misc/readme.txt)](misc/readme.txt)**：包含按键配置、高级功能、目录解析正则等详细参考手册。
-
----
-
-## ⌨️ 常用快捷键
-
-> 所有快捷键与热键均可在菜单 **【设置】 > 【按键设置】** 中自行修改。
-
-| 类别 | 快捷键 | 功能说明 |
-| :--- | :--- | :--- |
-| **窗口控制** | `Alt + H` | 快速隐藏 / 显示窗口（亦可鼠标左右键同时按下） |
-| | `F12` | 隐藏 / 显示窗口边框 |
-| | `Ctrl + 鼠标滚轮` | 调节窗口透明度（无边框下支持背景透明、文字不透明） |
-| | `Alt + 鼠标滚轮` | 调节字体透明度 |
-| | `Ctrl + Alt + Shift + P` | 开启 / 关闭“鼠标移出窗口后自动隐藏” |
-| **界面视图** | `F11` / `Esc` | 全屏切换 / 退出全屏 |
-| | `Ctrl + =` / `Ctrl + -` | 字体放大 / 缩小 |
-| | `Ctrl + T` | 窗口置顶 / 取消置顶 |
-| **翻页与导航** | `空格键` | 开始 / 停止自动翻页 |
-| | `←` / `→` | 上一页 / 下一页 |
-| | `Ctrl + ←` / `Ctrl + →` | 跳转至上一章 / 下一章 |
-| | `↑` / `↓` | 向上 / 向下滚动指定行数 |
-| **阅读操作** | `Ctrl + O` | 打开文件（亦支持文件直接拖拽入窗口） |
-| | `Ctrl + F` | 全文关键字查找与定位 |
-| | `Ctrl + G` | 按百分比快速跳转进度 |
-| | `Ctrl + M` | 添加书签 |
-| | `Ctrl + E` | 进入文本编辑与复制模式 |
-| **在线小说** | `F5` | 刷新当前在线小说的章节列表 |
-| | `Ctrl + F5` | 强制刷新并重新获取当前章节内容 |
-
----
-
-## ❓ 常见问题 (FAQ)
-
-<details>
-<summary><b>1. 按 F12 无法隐藏边框？</b></summary>
-
-部分笔记本电脑默认开启了 Fn 功能键锁定，请尝试按 `Fn + F12`；或进入菜单 **【设置】>【按键设置】** 将该功能重新绑定到其他按键。
-</details>
-
-<details>
-<summary><b>2. 打开小说后出现乱码？</b></summary>
-
-软件内置编码自动识别逻辑。若遇到极少数编码异常情况，请检查菜单 **【设置】>【字体设置】**，确认未选用以 `@` 字符开头的竖排字体。
-</details>
-
-<details>
-<summary><b>3. 英文排版时单词被断行截断？</b></summary>
-
-请在菜单 **【设置】>【显示设置】** 中勾选 **【Word wrap】** 选项，即可按照完整英文单词进行换行。
-</details>
-
-<details>
-<summary><b>4. 关于杀毒软件报毒提示？</b></summary>
-
-本项目源码完全开放，无任何恶意行为。由于个人开源项目未购买商业代码签名证书，部分杀毒软件可能产生误报，属于正常现象，请加入信任白名单即可。
-</details>
-
-<details>
-<summary><b>5. 软件异常或需要恢复初始状态？</b></summary>
-
-删除程序同级目录下的配置文件 `.settings.json`（早期版本为隐藏文件 `.cache.dat`），重启程序即可恢复至默认设置。
-</details>
-
----
-
-## 📜 软件策略与免责声明
-
-1. **项目性质**：Reader 为个人开源、免费软件，主要用于学习交流与电子书阅读，版权归作者所有。
-2. **使用限制**：本软件严禁用于非法用途，严禁用于任何商业目的。
-3. **内容免责**：软件本身不提供、不存储任何网络文学版权内容。在线书源及 Web 服务所获取的文本均来自第三方公开网页或用户自建服务，第三方内容的合法性与准确性由对应来源负责。
-4. **版权保护**：所有图书作品版权归原作者及权利人所有，倡导大家前往正规渠道阅读与支持正版文学作品。
-
----
-
-## 🤝 鸣谢与联系
-
-感谢所有向本项目提出反馈建议和提交代码的朋友。
-
-- **更新日志**：[CHANGELOG.md](CHANGELOG.md)
-- **作者邮箱**：binbyu@qq.com
-- **上游项目**：[binbyu/Reader](https://github.com/binbyu/Reader)
-- **项目主页**：[https://github.com/LuckeyInman/Reader](https://github.com/LuckeyInman/Reader)
+感谢上游 [binbyu/Reader](https://github.com/binbyu/Reader) 和原作者的工作。原项目版权声明与使用限制见 [3.x 说明](README-v3.md)。请仅处理和上传有权使用的内容。

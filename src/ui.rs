@@ -47,6 +47,8 @@ const AUTO: usize = 16;
 const RESET: usize = 17;
 const STOP: usize = 18;
 const LAST: usize = 19;
+const COMPACT: usize = 24;
+const ALPHA: usize = 25;
 const SCALE: [usize; 3] = [20000, 80000, 200000];
 const FILES:&str="书籍与文档\0*.txt;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.cbz;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
 const INTRO:&str="Reader    /    阅读与整理\r\n\r\n按 Ctrl + O 打开，或将一本书拖到窗口中。\r\n\r\n阅读    用目录跳转章节，输入关键词查找正文。PDF 可输入页码跳转。\r\n\r\n整理    在「导出」菜单选择分卷大小，保存 UTF-8 Markdown。\r\n\r\n学习    打开 NotebookLM，添加导出的分卷作为来源。";
@@ -138,6 +140,8 @@ unsafe fn menu() -> HMENU {
                 (RESET, "默认字号 / 整页"),
                 (DARK, "切换纸色\tF6"),
                 (FULL, "全屏 / 还原\tF11"),
+                (COMPACT, "无边框阅读 / 还原\tF12"),
+                (ALPHA, "切换窗口透明度\tF7"),
             ],
         ),
         (
@@ -190,6 +194,8 @@ struct App {
     auto: bool,
     dark: bool,
     full: Option<RECT>,
+    compact: bool,
+    alpha: u8,
     rx: Option<mpsc::Receiver<Output>>,
     cancel: Arc<AtomicBool>,
     config: PathBuf,
@@ -295,6 +301,8 @@ impl App {
             auto: false,
             dark: false,
             full: None,
+            compact: false,
+            alpha: 255,
             rx: None,
             cancel: Arc::default(),
             config,
@@ -355,8 +363,8 @@ impl App {
             );
             x += w + gap;
         }
-        let top = y + height + pad;
-        let bottom = (r.bottom - self.px(38)).max(top + 1);
+        let top = if self.compact { pad } else { y + height + pad };
+        let bottom = (r.bottom - if self.compact { pad } else { self.px(38) }).max(top + 1);
         let width = (r.right - pad * 2).clamp(1, self.px(940));
         let left = (r.right - width) / 2;
         self.area = RECT {
@@ -379,6 +387,8 @@ impl App {
         InvalidateRect(self.h, null(), 1);
     }
     unsafe fn info(&self) {
+        let selected = SCALE.iter().position(|n| *n == self.limit).unwrap_or(1) as u32 + 21;
+        CheckMenuRadioItem(GetSubMenu(self.bar, 3), 21, 23, selected, MF_BYCOMMAND);
         let mode = if let Some(f) = &self.frame {
             format!(
                 "{}   {} / {} 页    ·    {}%",
@@ -672,6 +682,41 @@ impl App {
             );
         }
     }
+    unsafe fn compact(&mut self) {
+        if self.full.is_some() {
+            self.fullscreen()
+        }
+        self.compact = !self.compact;
+        let style = if self.compact {
+            WS_POPUP | WS_THICKFRAME
+        } else {
+            WS_OVERLAPPEDWINDOW
+        };
+        SetWindowLongW(
+            self.h,
+            GWL_STYLE,
+            (style | WS_VISIBLE | WS_CLIPCHILDREN) as i32,
+        );
+        SetMenu(self.h, if self.compact { null_mut() } else { self.bar });
+        for child in self.controls.iter().skip(1).chain([&self.status]) {
+            ShowWindow(*child, if self.compact { SW_HIDE } else { SW_SHOWNA });
+        }
+        SetWindowPos(
+            self.h,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER,
+        );
+        SetFocus(if self.frame.is_some() {
+            self.h
+        } else {
+            self.body
+        });
+        self.layout();
+    }
     unsafe fn fullscreen(&mut self) {
         if let Some(rect) = self.full.take() {
             SetWindowLongW(
@@ -716,7 +761,7 @@ impl App {
         self.layout();
     }
     unsafe fn command(&mut self, id: usize) {
-        if self.rx.is_some() && !matches!(id, STOP | QUIT | GUIDE | FULL | DARK) {
+        if self.rx.is_some() && !matches!(id, STOP | QUIT | GUIDE | FULL | DARK | COMPACT | ALPHA) {
             return;
         }
         match id {
@@ -779,7 +824,24 @@ impl App {
                 InvalidateRect(self.body, null(), 1);
                 InvalidateRect(self.status, null(), 1);
             }
-            FULL => self.fullscreen(),
+            FULL => {
+                if self.compact {
+                    self.compact()
+                } else {
+                    self.fullscreen()
+                }
+            }
+            COMPACT => self.compact(),
+            ALPHA => {
+                self.alpha = match self.alpha {
+                    255 => 215,
+                    215 => 168,
+                    _ => 255,
+                };
+                let style = GetWindowLongW(self.h, GWL_EXSTYLE) as u32;
+                SetWindowLongW(self.h, GWL_EXSTYLE, (style | WS_EX_LAYERED) as i32);
+                SetLayeredWindowAttributes(self.h, 0, self.alpha, LWA_ALPHA);
+            }
             QUIT => {
                 PostMessageW(self.h, WM_CLOSE, 0, 0);
             }
@@ -868,6 +930,15 @@ unsafe extern "system" fn window(h: HWND, msg: u32, w: usize, l: isize) -> isize
         let a = state.as_mut()?;
         match msg {
             WM_SIZE if w != SIZE_MINIMIZED as usize => a.layout(),
+            WM_LBUTTONDOWN if a.compact => {
+                ReleaseCapture();
+                PostMessageW(
+                    h,
+                    WM_NCLBUTTONDOWN,
+                    HTCAPTION as usize,
+                    GetMessagePos() as isize,
+                );
+            }
             WM_DPICHANGED => {
                 let r = *(l as *const RECT);
                 SetWindowPos(
@@ -949,6 +1020,8 @@ unsafe fn key(msg: &MSG) -> bool {
         (true, 66) => BACK,
         (true, 70) => QUERY,
         (_, VK_F6) => DARK,
+        (_, VK_F7) => ALPHA,
+        (_, VK_F12) => COMPACT,
         (_, VK_F8) => AUTO,
         (_, VK_F11) => FULL,
         (_, VK_NEXT) => NEXT,
@@ -962,10 +1035,13 @@ unsafe fn key(msg: &MSG) -> bool {
     APP.with(|c| {
         let state = c.borrow();
         let a = state.as_ref().unwrap();
-        if k == VK_ESCAPE && a.full.is_none() {
+        if k == VK_ESCAPE && a.full.is_none() && !a.compact {
             return false;
         }
-        if id == QUERY {
+        if id == QUERY && a.compact {
+            PostMessageW(a.h, WM_COMMAND, COMPACT, 0);
+            PostMessageW(a.h, WM_COMMAND, FIND, 0);
+        } else if id == QUERY {
             SetFocus(a.controls[QUERY]);
             SendMessageW(a.controls[QUERY], EM_SETSEL, 0, -1);
         } else {
@@ -1018,6 +1094,13 @@ pub unsafe fn run() {
     SetTimer(h, 3, 30000, None);
     let mut msg = zeroed();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        if msg.message == WM_KEYDOWN && msg.wParam == VK_TAB as usize {
+            let next = GetNextDlgTabItem(h, GetFocus(), (GetKeyState(VK_SHIFT as i32) < 0) as i32);
+            if !next.is_null() {
+                SetFocus(next);
+            }
+            continue;
+        }
         if key(&msg) {
             continue;
         }
@@ -1080,6 +1163,8 @@ mod tests {
             assert!(app.position() > 0);
             app.command(LARGE);
             app.command(DARK);
+            app.command(ALPHA);
+            assert_eq!(app.alpha, 215);
             assert!(app.dark && app.font == 22);
             std::fs::remove_dir_all(&app.config).unwrap();
             DestroyWindow(h);

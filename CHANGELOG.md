@@ -1,3 +1,14 @@
+## v4.0.0 · Rust for Windows
+
+- 以 Rust 和 Win32 重写本地阅读器，提供 x86 / x64 与 Lite / Full 四个版本。
+- PDF、CBZ、图片、电子书、文档在同一窗口阅读。支持书签、全屏、自动翻页与阅读进度。
+- 导出 UTF-8 Markdown 分卷，增加命令行转换和 NotebookLM 手动导入指导。
+- 旧版在线书源、Legado 和透明模式保留在 3.x，详见 [迁移说明](GUIDE.md)。
+
+## v3.2.0
+
+- 增加 Study 扩展窗口、PDF 阅读和 Markdown 导出。
+
 ## v3.1.6.1 (2026/11/30)
 1. 修复部分epub/mobi文件打开时偶现程序崩溃的问题
 2. 对弹出框位置进行修正

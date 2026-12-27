@@ -5,3 +5,6 @@ x64/Debug
 x64/Release
 publish/
 temp
+/target/
+/sample.cbz
+/sample.pdf
