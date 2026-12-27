@@ -8,7 +8,7 @@ struct Prompt<'a> {
 }
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: usize, l: isize) -> isize {
     if msg == WM_INITDIALOG {
-        SetWindowLongPtrW(h, GWLP_USERDATA, l);
+        SetWindowLongPtrW(h, GWLP_USERDATA, l as _);
         let p = &*(l as *const Prompt);
         label(h, p.caption);
         let dpi = GetDpiForWindow(h).max(96) as i32;

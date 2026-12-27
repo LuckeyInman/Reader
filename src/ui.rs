@@ -61,10 +61,11 @@ const RELOAD: usize = 55;
 const PREV_CH: usize = 56;
 const NEXT_CH: usize = 57;
 const SYNC: usize = 58;
+const AUTO_SYNC: usize = 59;
 const SETUP: usize = 60;
 const HELP: usize = 61;
 const SCALE: [usize; 3] = [20000, 80000, 200000];
-const FILES:&str="书籍与文档\0*.txt;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.cbz;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
+const FILES:&str="书籍与文档\0*.txt;*.ol;*.web;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.cbz;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
 const INTRO:&str="Reader    /    阅读与整理\r\n\r\n按 Ctrl + O 打开，或将一本书拖到窗口中。\r\n\r\n阅读    用目录跳转章节，输入关键词查找正文。PDF 可输入页码跳转。\r\n\r\n整理    在「导出」菜单选择分卷大小，保存 UTF-8 Markdown。\r\n\r\n学习    在「导出」中配置 NotebookLM，再点击「导入笔记本」。";
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
@@ -190,6 +191,7 @@ unsafe fn menu() -> HMENU {
                 (REFRESH, "刷新目录 / 拉取进度\tF5"),
                 (RELOAD, "刷新本章\tCtrl+F5"),
                 (SYNC, "推送到 Legado\tF9"),
+                (AUTO_SYNC, "本书自动同步进度"),
             ],
         ),
     ] {
@@ -209,6 +211,8 @@ enum Output {
     Results(crate::online::Backend, Vec<crate::online::Entry>),
     Chapter(crate::online::Book, PathBuf, String, bool),
     Notice(String),
+    Tick,
+    Synced((usize, usize), bool),
     Progress(String),
     Fail(String),
 }
@@ -223,6 +227,7 @@ struct App {
     brush: HBRUSH,
     file: PathBuf,
     editing: bool,
+    sync: Option<network::SyncState>,
     remote: Option<crate::online::Book>,
     text: Arc<String>,
     toc: Vec<usize>,
@@ -332,6 +337,7 @@ impl App {
             brush: CreateSolidBrush(0xf5fafc),
             file: PathBuf::new(),
             editing: false,
+            sync: None,
             remote: None,
             text: Arc::default(),
             toc: vec![],
@@ -611,7 +617,7 @@ impl App {
         self.config.join(format!("{:x}-{tag}", hash.finish()))
     }
     unsafe fn save(&self, tag: &str) {
-        if !self.file.as_os_str().is_empty() {
+        if !self.editing && !self.file.as_os_str().is_empty() {
             let _ = std::fs::write(self.state_file(tag), self.position().to_string());
         }
     }
@@ -639,6 +645,7 @@ impl App {
     }
     unsafe fn changed(&mut self, p: PathBuf) {
         self.save("progress");
+        self.set_sync(None);
         self.remote = None;
         self.file = p;
         let _ = std::fs::write(
@@ -718,6 +725,14 @@ impl App {
                     return;
                 }
             }
+            Output::Tick => (),
+            Output::Synced(pos, manual) => {
+                self.synced(pos);
+                if manual {
+                    label(self.status, "已同步至 Legado");
+                    return;
+                }
+            }
             Output::Notice(s) => {
                 ask(self.h, &s, MB_ICONINFORMATION);
             }
@@ -750,6 +765,7 @@ impl App {
                 label(self.status, "已导出 Markdown 分卷");
             }
             Output::Fail(err) => {
+                self.set_sync(None);
                 self.auto = false;
                 KillTimer(self.h, 2);
                 ask(self.h, &err, MB_ICONWARNING);
@@ -800,12 +816,16 @@ impl App {
                 self.open(self.file.clone(), n as u32)
             }
         } else {
+            let before = self.position();
             SendMessageW(
                 self.body,
                 WM_VSCROLL,
                 if dir < 0 { SB_PAGEUP } else { SB_PAGEDOWN } as usize,
                 0,
             );
+            if self.remote.is_some() && self.position() == before && self.rx.is_none() {
+                let _ = self.network(if dir < 0 { PREV_CH } else { NEXT_CH });
+            }
         }
     }
     unsafe fn compact(&mut self) {
@@ -900,6 +920,10 @@ impl App {
             }
             SAVE | SAVE_AS => {
                 self.write_edit(id == SAVE_AS);
+                return;
+            }
+            AUTO_SYNC => {
+                self.toggle_sync();
                 return;
             }
             SEARCH_WEB..=SYNC => {
@@ -1117,6 +1141,7 @@ unsafe extern "system" fn window(h: HWND, msg: u32, w: usize, l: isize) -> isize
             }
             WM_TIMER if w == 1 => a.poll(),
             WM_TIMER if w == 2 && a.rx.is_none() => a.page(1),
+            WM_TIMER if w == 4 => a.tick(),
             WM_TIMER if w == 3 => a.save("progress"),
             WM_DROPFILES => {
                 let drop = w as HDROP;
@@ -1204,6 +1229,9 @@ unsafe fn key(msg: &MSG) -> bool {
     APP.with(|c| {
         let state = c.borrow();
         let a = state.as_ref().unwrap();
+        if k == VK_RETURN && msg.hwnd != a.controls[QUERY] {
+            return false;
+        }
         if a.editing && msg.hwnd == a.body && matches!(k, VK_RETURN | VK_NEXT | VK_PRIOR) {
             return false;
         }

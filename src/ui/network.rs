@@ -113,7 +113,7 @@ impl App {
                     let _rt = pdf::Runtime::init()?;
                     if id == SYNC {
                         book.save(pos)?;
-                        return Ok(Output::Notice("已将当前章节与位置同步到 Legado。".into()));
+                        return Ok(Output::Synced((book.index, pos), true));
                     }
                     if id == REFRESH {
                         book = book.refresh(pos)?;
@@ -128,6 +128,7 @@ impl App {
         Ok(())
     }
     pub(super) unsafe fn catalog(&mut self, source: Backend, entry: Entry) {
+        self.set_sync(None);
         let root = self.config.clone();
         self.start(Box::new(move |_, _| {
             let _rt = pdf::Runtime::init()?;
@@ -156,6 +157,7 @@ impl App {
         s: String,
         cached: bool,
     ) {
+        let old = self.sync;
         self.changed(path);
         self.frame = None;
         label(
@@ -178,9 +180,103 @@ impl App {
         label(self.body, &self.text);
         ShowWindow(self.body, SW_SHOW);
         self.jump(book.pos);
+        if let Some(sync) = old.filter(|_| !cached) {
+            let next =
+                if book.index == book.server_position().0 && book.pos == book.server_position().1 {
+                    SyncState {
+                        local: (book.index, self.position()),
+                        server: book.server_position(),
+                    }
+                } else {
+                    sync
+                };
+            self.set_sync(Some(next));
+        }
         self.remote = Some(book);
         if cached {
             ask(self.h, "在线读取失败，已显示上次缓存。", MB_ICONINFORMATION);
+        }
+    }
+}
+
+type Position = (usize, usize);
+#[derive(Clone, Copy)]
+pub(super) struct SyncState {
+    local: Position,
+    server: Position,
+}
+impl App {
+    pub(super) unsafe fn set_sync(&mut self, state: Option<SyncState>) {
+        self.sync = state;
+        CheckMenuItem(
+            GetSubMenu(self.bar, 4),
+            AUTO_SYNC as u32,
+            MF_BYCOMMAND
+                | if self.sync.is_some() {
+                    MF_CHECKED
+                } else {
+                    MF_UNCHECKED
+                },
+        );
+        if self.sync.is_some() {
+            SetTimer(self.h, 4, 10000, None);
+        } else {
+            KillTimer(self.h, 4);
+        }
+    }
+    pub(super) unsafe fn toggle_sync(&mut self) {
+        if self.sync.is_some() {
+            self.set_sync(None);
+            return;
+        }
+        let Some(book) = self
+            .remote
+            .as_ref()
+            .filter(|b| matches!(b.source, Backend::Legado(_)))
+        else {
+            ask(self.h, "请先打开 Legado 书籍。", MB_OK);
+            return;
+        };
+        self.set_sync(Some(SyncState {
+            local: (book.index, self.position()),
+            server: book.server_position(),
+        }));
+        label(self.status, "本书已开启双向进度同步")
+    }
+    pub(super) unsafe fn tick(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let (Some(state), Some(book)) = (self.sync, self.remote.clone()) else {
+            return;
+        };
+        let now = (book.index, self.position());
+        let root = self.config.clone();
+        self.start(Box::new(move |_, _| {
+            let _rt = pdf::Runtime::init()?;
+            let remote = book.remote_entry()?;
+            let changed = remote.position() != state.server;
+            if changed && remote.position() != now {
+                if now != state.local {
+                    return Err(
+                        "两端进度都已变化，已暂停同步。F5 采用手机进度，F9 采用电脑进度。".into(),
+                    );
+                }
+                return chapter(Book::load(book.source, remote)?, root);
+            }
+            if now != state.local && remote.position() != now {
+                book.save(now.1)?;
+                return Ok(Output::Synced(now, false));
+            }
+            Ok(Output::Tick)
+        }));
+    }
+    pub(super) unsafe fn synced(&mut self, pos: Position) {
+        if self.sync.is_some() {
+            self.sync = Some(SyncState {
+                local: pos,
+                server: pos,
+            });
         }
     }
 }

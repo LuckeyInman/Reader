@@ -62,7 +62,11 @@ jobs:
                 if (!$p.WaitForExit(5000) -or $p.ExitCode) { throw "Window did not close" }
               } finally { if (!$p.HasExited) { $p.Kill() } }
             }
-            Compress-Archive -Path "$dir/*" -DestinationPath "dist/$($dir.Name).zip" -CompressionLevel Optimal
+            $archive = "$pwd/dist/$($dir.Name).zip"
+            Push-Location $dir
+            & "C:/Program Files/7-Zip/7z.exe" a -tzip -mx=9 "$archive" Reader.exe GUIDE.md
+            Pop-Location
+            if ($LASTEXITCODE) { exit 1 }
           }
           Get-ChildItem dist
       - uses: actions/upload-artifact@v4

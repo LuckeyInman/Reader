@@ -95,3 +95,21 @@ fn comic_order() {
     let b = crate::pdf::render(&file, 1).unwrap();
     assert_eq!((a.width, b.width, a.total), (2, 10, 2));
 }
+
+#[test]
+fn legacy_cache() {
+    for ext in ["ol", "web"] {
+        let p = std::env::temp_dir().join(format!("legacy-{}.{ext}", std::process::id()));
+        let mut buf = vec![0; 80];
+        buf[0] = 80;
+        for c in "正文😀".encode_utf16() {
+            buf.extend_from_slice(&c.to_le_bytes());
+        }
+        fs::write(&p, &buf).unwrap();
+        assert_eq!(read(&p).unwrap(), "正文😀");
+        buf[0] = 255;
+        fs::write(&p, &buf).unwrap();
+        assert!(read(&p).is_err());
+        fs::remove_file(p).unwrap();
+    }
+}

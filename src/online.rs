@@ -500,3 +500,73 @@ impl Book {
         Self::load(self.source.clone(), entry)
     }
 }
+
+impl Book {
+    pub fn server_position(&self) -> (usize, usize) {
+        (self.entry.idx, self.entry.pos)
+    }
+    pub fn remote_entry(&self) -> Result<Entry> {
+        let Backend::Legado(base) = &self.source else {
+            return Err("请先打开 Legado 书籍".into());
+        };
+        shelf(base)?
+            .into_iter()
+            .find(|e| e.url == self.entry.url)
+            .ok_or_else(|| "书架中找不到本书".into())
+    }
+}
+impl Entry {
+    pub fn position(&self) -> (usize, usize) {
+        (self.idx, self.pos)
+    }
+}
+
+#[test]
+fn source_round_trip() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+    };
+    let _rt = crate::pdf::Runtime::init().unwrap();
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.local_addr().unwrap());
+    let handler = std::thread::spawn(move || {
+        for (path, body) in [
+            ("/q?kw=book", "<a href='list'>示例</a>"),
+            ("/list", "<a href='./1'>第1章</a>"),
+            (
+                "/1",
+                "<article>阅读<br>广告正文</article><a href='2'>下页</a>",
+            ),
+            ("/2", "<article>续页</article>"),
+        ] {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut r = BufReader::new(&mut stream);
+            let mut line = String::new();
+            r.read_line(&mut line).unwrap();
+            assert!(line.starts_with(&format!("GET {path} ")), "{line}");
+            loop {
+                line.clear();
+                if r.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        }
+    });
+    let source = json!({"queryUrl":format!("{base}/q?kw=%s"),"bookNameXpath":"//a","bookMainpageXpath":"//a/@href",
+        "chapterTitleXpath":"//a","chapterUrlXpath":"//a/@href","contentXpath":"//article",
+        "contentFilterType":1,"contentFilterKeyword":"广告","enableContentNext":true,
+        "contentNextUrlXpath":"//a/@href","contentNextKeywordXpath":"//a","contentNextKeyword":"下页"});
+    let result = search(&source, "book").unwrap().remove(0);
+    let book = Book::load(Backend::Web(source), result).unwrap();
+    let text = book.content().unwrap();
+    assert!(text.contains("阅读\n正文\n续页"), "{text}");
+    handler.join().unwrap();
+}

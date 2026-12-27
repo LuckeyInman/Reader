@@ -205,6 +205,24 @@ pub fn read(path: &Path) -> Result<String> {
     let ext = extension(path);
     let mut left = MAX;
     let book = match ext.as_str() {
+        // 3.x HeaderBase starts with the offset of its packed UTF-16LE body.
+        "ol" | "web" => {
+            let mut bytes = Vec::new();
+            File::open(path)?
+                .take(MAX as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            let first = bytes.get(..4).ok_or("旧版缓存缺少文件头")?;
+            let start = u32::from_le_bytes(first.try_into()?) as usize;
+            let min = if ext == "ol" { 48 } else { 32 };
+            if start < min
+                || start >= bytes.len()
+                || bytes.len() > MAX
+                || (bytes.len() - start) % 2 != 0
+            {
+                return Err("旧版缓存为空、损坏或超过 64 MiB".into());
+            }
+            encoding_rs::UTF_16LE.decode(&bytes[start..]).0.into_owned()
+        }
         "epub" | "docx" | "odt" | "odp" | "pptx" | "fb2z" | "fbz" | "sxw" | "ods" => {
             let mut zip = ZipArchive::new(File::open(path)?)?;
             if zip.len() > 30000 {
