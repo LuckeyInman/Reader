@@ -1314,8 +1314,8 @@ LRESULT MainWin::onExport(UINT message, WPARAM wParam, LPARAM lParam)
     }
 
     wchar_t fileName[MAX_PATH] = { 0 };
-    wcsncpy_s(fileName, book->bookName(), _TRUNCATE);
-    if (study) PathRemoveExtensionW(fileName);
+    wcsncpy_s(fileName, book->bookName(), MAX_PATH - 12);
+    if (study) wcscat_s(fileName, L"-Reader.md");
     OPENFILENAME ofn = { 0 };
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = m_hWnd;
@@ -1334,10 +1334,28 @@ LRESULT MainWin::onExport(UINT message, WPARAM wParam, LPARAM lParam)
             MessageBoxW(m_hWnd, L"请选择新的 .md 文件名。", L"Reader", MB_ICONWARNING);
             return TRUE;
         }
-        int n = WideCharToMultiByte(CP_UTF8, 0, book->text(), book->length(), nullptr, 0, nullptr, nullptr);
-        if (n <= 0) return TRUE;
+        std::wstring markdown;
+        int offset = 0;
+        for (int i = 0; i < total; ++i)
+        {
+            auto c = book->chapter(i);
+            if (!c || c->title.empty() || c->index < offset || c->index >= book->length()) continue;
+            markdown.append(book->text() + offset, c->index - offset);
+            markdown += L"\n\n## ";
+            offset = c->index;
+            if (c->title.size() > (size_t)(book->length() - offset) ||
+                c->title.compare(0, c->title.size(), book->text() + offset, c->title.size()) != 0)
+                markdown += c->title + L"\n\n";
+        }
+        markdown.append(book->text() + offset, book->length() - offset);
+        int n = WideCharToMultiByte(CP_UTF8, 0, markdown.data(), (int)markdown.size(), nullptr, 0, nullptr, nullptr);
+        if (n <= 0)
+        {
+            messageBox(IDS_EXPORT_FAILED, IDS_ERROR, MB_ICONERROR | MB_OK);
+            return TRUE;
+        }
         std::string bytes(n, 0);
-        WideCharToMultiByte(CP_UTF8, 0, book->text(), book->length(), &bytes[0], n, nullptr, nullptr);
+        WideCharToMultiByte(CP_UTF8, 0, markdown.data(), (int)markdown.size(), &bytes[0], n, nullptr, nullptr);
         FILE* target = _wfopen(fileName, L"wbx");
         if (!target)
         {

@@ -119,7 +119,7 @@ static class Documents
         string dir = Path.Combine(folder, "Reader-" + Guid.NewGuid().ToString("N").Substring(0,12));
         Directory.CreateDirectory(dir);
         int n = 0;
-        string prefix = name.Length > 48 ? name.Substring(0,48).TrimEnd() : name;
+        string prefix = name.Length > 48 ? name.Substring(0,char.IsHighSurrogate(name[47]) ? 47 : 48).TrimEnd() : name;
         foreach (var part in Split(text,limit))
         {
             string label = (++n).ToString("D4");

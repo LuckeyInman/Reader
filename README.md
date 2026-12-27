@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/binbyu/Reader/releases"><img src="https://img.shields.io/github/v/release/binbyu/Reader?color=blue&label=Release" alt="Release"></a>
+  <a href="https://github.com/LuckeyInman/Reader/releases"><img src="https://img.shields.io/github/v/release/LuckeyInman/Reader?color=blue&label=Release" alt="Release"></a>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-更新日志-blue.svg" alt="Changelog"></a>
-  <a href="https://github.com/binbyu/Reader/stargazers"><img src="https://img.shields.io/github/stars/binbyu/Reader?color=brightgreen" alt="Stars"></a>
-  <a href="https://github.com/binbyu/Reader/blob/master/LICENSE"><img src="https://img.shields.io/badge/License-Open%20Source-orange.svg" alt="License"></a>
+  <a href="https://github.com/LuckeyInman/Reader/stargazers"><img src="https://img.shields.io/github/stars/LuckeyInman/Reader?color=brightgreen" alt="Stars"></a>
+  <a href="https://github.com/LuckeyInman/Reader/blob/master/LICENSE"><img src="https://img.shields.io/badge/License-Open%20Source-orange.svg" alt="License"></a>
   <img src="https://img.shields.io/badge/Platform-Windows-lightgrey.svg" alt="Platform">
 </p>
 
@@ -30,7 +30,7 @@
 
 ## 📖 项目简介
 
-**Reader** 是一款开源、免费的 Windows 平台轻量级小说阅读器。程序基于原生 Win32 API 与 C/C++ 开发，不依赖任何第三方运行时框架，体积小巧，启动迅速，内存资源占用低。
+**Reader** 是一款开源、免费的 Windows 平台轻量级小说阅读器。程序基于原生 Win32 API 与 C/C++ 开发，主程序使用静态运行库，体积小巧，启动迅速，内存资源占用低。
 
 软件支持本地主流电子书格式（TXT、EPUB、MOBI），支持基于规则的在线书源解析与阅读，并支持接入局域网内的开源阅读 (Legado) Web 服务。同时提供了细致的排版设置、无边框显示、窗口透明度调节及便捷的快速隐藏功能，适合多场景下的阅读使用。
 
@@ -66,14 +66,9 @@
 
 ## 🚀 下载与版本说明
 
-最新程序包可在 [GitHub Releases](https://github.com/binbyu/Reader/releases) 页面获取。各构建版本说明如下：
+[下载 Windows 版](https://github.com/LuckeyInman/Reader/releases/latest) · [阅读、转换和 NotebookLM 操作说明](GUIDE.md)
 
-| 版本分类 | 运行环境与说明 |
-| :--- | :--- |
-| **正式版 x64** | 适用于 64 位 Windows 系统（不支持 Windows XP 及以下系统） |
-| **正式版 x86/win32** | 适用于 32 位及 64 位 Windows 系统，**兼容 Windows XP 及以上系统** |
-| **无网络版 (Networkless)** | 移除了网络请求与爬虫相关模块，适用于纯本地离线阅读环境 |
-| **调试版 (Debug)** | 输出详细的运行日志与诊断信息，便于排查书源配置规则 |
+3.2.0 面向 Windows 10/11，完整解压后运行 Reader.exe。Lite 使用系统 OCR，Full 增加 PDF 文字层提取。扩展阅读窗口使用 .NET Framework 4.8。支持 PDF、FB2、HTML、DOCX、PPTX、ODT 等，详见指南。
 
 > 详细的各版本演进历程与更新明细，请直接查阅：👉 **[CHANGELOG.md (版本更新日志)](CHANGELOG.md)**。
 
@@ -166,4 +161,5 @@
 
 - **更新日志**：[CHANGELOG.md](CHANGELOG.md)
 - **作者邮箱**：binbyu@qq.com
-- **项目主页**：[https://github.com/binbyu/Reader](https://github.com/binbyu/Reader)
+- **上游项目**：[binbyu/Reader](https://github.com/binbyu/Reader)
+- **项目主页**：[https://github.com/LuckeyInman/Reader](https://github.com/LuckeyInman/Reader)

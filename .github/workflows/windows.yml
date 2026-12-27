@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: microsoft/setup-msbuild@v2
 
       - name: Compile and test both editions
@@ -23,4 +23,45 @@ jobs:
             $test = Start-Process "$edition/Study.exe" -ArgumentList "--test `"$dir`"" -Wait -PassThru
             if ($test.ExitCode) { Get-Content "$dir/error.txt"; exit 1 }
           }
-      - run: msbuild Reader.sln /m /p:Configuration=Release /p:Platform=x64 /verbosity:minimal
+      - name: Build Windows binaries and verify portable packages
+        run: |
+          New-Item -Type Directory dist
+          foreach ($arch in "x86","x64") {
+            msbuild Reader.sln /m /p:Configuration=Release /p:Platform=$arch /verbosity:minimal
+            if ($LASTEXITCODE) { exit 1 }
+            $exe = if ($arch -eq 'x64') { "x64/Release/Reader.exe" } else { "Release/Reader.exe" }
+            foreach ($edition in "Lite","Full") {
+              $dir = New-Item -Type Directory "Reader-3.2.0-$arch-$edition"
+              Copy-Item $exe, "GUIDE.md", "$edition/*.exe", "$edition/*.dll", "$edition/*.config" -Destination $dir
+              if (!(Test-Path "$dir/Study.exe") -or !(Test-Path "$dir/Reader.exe")) { throw "Missing executable" }
+              $testDir = (New-Item -Type Directory "check-$arch-$edition").FullName
+              python Study/sample.py "$testDir"
+              $test = Start-Process "$dir/Study.exe" -ArgumentList "--test `"$testDir`"" -Wait -PassThru
+              if ($test.ExitCode) { Get-Content "$testDir/error.txt"; exit 1 }
+              Compress-Archive -Path "$dir/*" -DestinationPath "dist/$($dir.Name).zip" -CompressionLevel Optimal
+            }
+          }
+          Get-FileHash dist/*.zip | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/
+          retention-days: 7
+  publish:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v3.2.0 ')
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          gh release create v3.2.0 ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Reader 3.2.0 · Windows 阅读与 Markdown 导出" --notes "Windows 10/11，建议下载 x64-Full。Lite 仅用系统 OCR 转换 PDF，Full 增加文字层提取。完整解压后运行 Reader.exe。支持 PDF、EPUB、AZW3、FB2、DOCX、ODT、PPTX、HTML 等格式。可拆分 UTF-8 Markdown 并打开 NotebookLM 手动添加来源。[操作说明](https://github.com/LuckeyInman/Reader/blob/v3.2.0/GUIDE.md)"
