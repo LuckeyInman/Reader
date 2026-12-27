@@ -1,0 +1,30 @@
+[package]
+name = "reader"
+version = "4.0.0"
+edition = "2021"
+
+[[bin]]
+name = "Reader"
+path = "src/main.rs"
+
+[features]
+default = ["full"]
+full = ["dep:lopdf"]
+
+[dependencies]
+encoding_rs = "0.8"
+quick-xml = "0.37"
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+percent-encoding = "2"
+lopdf = {version = "0.34", optional = true, default-features = false, features = ["nom_parser"]}
+
+[target.'cfg(windows)'.dependencies]
+windows = {version = "0.58", features = ["Data_Pdf","Storage_Streams","Graphics_Imaging","Media_Ocr","Foundation","Storage","Globalization"]}
+windows-sys = {version = "0.59", features = ["Win32_Foundation","Win32_System_LibraryLoader","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Controls_Dialogs","Win32_UI_Input_KeyboardAndMouse","Win32_UI_HiDpi","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_System_Com"]}
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
