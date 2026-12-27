@@ -25,3 +25,64 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           cargo test --locked --target $target --no-default-features
 
+      - name: Build and exercise portable binaries
+        run: |
+          $target = "${{ matrix.arch }}-pc-windows-msvc"
+          $arch = if ($target.StartsWith("i686")) { "x86" } else { "x64" }
+          New-Item -Type Directory dist
+          foreach ($edition in "Lite","Full") {
+            $features = if ($edition -eq "Lite") { @("--no-default-features") } else { @() }
+            cargo build --release --locked --target $target @features
+            if ($LASTEXITCODE) { exit 1 }
+            $dir = New-Item -Type Directory "Reader-4.0.0-$arch-$edition"
+            Copy-Item "target/$target/release/Reader.exe","GUIDE.md" -Destination $dir
+            $exe = "$dir/Reader.exe"
+            $out = New-Item -Type Directory "out-$edition"
+            Set-Content -Path "$out/样本.txt" -Value ("第一章 读书`n" + ("测试正文😀" * 800)) -Encoding utf8
+            $test = Start-Process $exe -ArgumentList "--export `"$out/样本.txt`" `"$out`" 1000" -Wait -PassThru
+            if ($test.ExitCode -or (Get-ChildItem $out -Recurse -Filter *.md).Count -lt 4) { throw "Text export failed" }
+            if ($edition -eq "Full") {
+              $test = Start-Process $exe -ArgumentList "--export sample.pdf `"$out`"" -Wait -PassThru
+              if ($test.ExitCode -or !(Get-ChildItem $out -Recurse -Filter '*sample*.md' | Select-String 'Hello')) { throw "PDF export failed" }
+            }
+            foreach ($sample in "$out/样本.txt","$pwd/sample.pdf") {
+              $p = Start-Process $exe -ArgumentList "`"$sample`"" -PassThru
+              try {
+                for ($i=0; $i -lt 60; $i++) {
+                  Start-Sleep -Milliseconds 250
+                  $p.Refresh()
+                  if ($p.HasExited) { throw "Early exit" }
+                  if ($p.MainWindowTitle.Contains((Split-Path $sample -Leaf))) { break }
+                }
+                if ($i -ge 60) { throw "Could not load $sample" }
+                $null = $p.CloseMainWindow()
+                if (!$p.WaitForExit(5000) -or $p.ExitCode) { throw "Window did not close" }
+              } finally { if (!$p.HasExited) { $p.Kill() } }
+            }
+            Compress-Archive -Path "$dir/*" -DestinationPath "dist/$($dir.Name).zip" -CompressionLevel Optimal
+          }
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reader-${{ matrix.arch }}
+          path: dist/
+          retention-days: 7
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && startsWith(github.event.head_commit.message, 'Release v4.0.0 ')
+    needs: windows
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reader-*
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          test "$(ls *.zip | wc -l)" = 4
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create v4.0.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Reader 4.0.0 · Rust for Windows" --notes "全新 Rust 本地阅读器，单个 EXE。Windows 10/11，推荐 x64-Full。Lite 依赖系统 OCR 转换 PDF，Full 优先提取文字层。可按章节和长度拆分 Markdown，手动导入 NotebookLM。旧版在线书源、Legado 等仍请使用 3.2.0。[完整使用说明](https://github.com/LuckeyInman/Reader/blob/v4.0.0/GUIDE.md)"

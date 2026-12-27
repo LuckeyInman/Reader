@@ -11,9 +11,25 @@ fn main() {
             suffix
         );
         println!("cargo:rustc-link-lib=static=libmobi");
-        println!("cargo:rustc-link-search=native={}/3rdparty/libxml2/lib{}",env!("CARGO_MANIFEST_DIR"),suffix);
+        println!(
+            "cargo:rustc-link-search=native={}/3rdparty/libxml2/lib{}",
+            env!("CARGO_MANIFEST_DIR"),
+            suffix
+        );
         println!("cargo:rustc-link-lib=static=libxml2_a");
         println!("cargo:rustc-link-lib=ws2_32");
-        if std::env::var("HOST").unwrap().contains("windows"){cc::Build::new().file("3rdparty/miniz/miniz.c").warnings(false).compile("miniz");}
+        if std::env::var("HOST").unwrap().contains("windows") {
+            winresource::WindowsResource::new()
+                .set_icon("Reader/res/book.ico")
+                .set_manifest_file("reader.manifest")
+                .set("ProductName", "Reader")
+                .set("FileDescription", "Reader for Windows")
+                .compile()
+                .unwrap();
+            cc::Build::new()
+                .file("3rdparty/miniz/miniz.c")
+                .warnings(false)
+                .compile("miniz");
+        }
     }
 }
