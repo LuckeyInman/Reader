@@ -21,6 +21,9 @@ jobs:
           $target = "${{ matrix.arch }}-pc-windows-msvc"
           rustup target add $target
           python sample.py .
+          rustc ci/mock.rs -o notebooklm.exe
+          if ($LASTEXITCODE) { exit 1 }
+          $env:READER_TEST_CLI = "$pwd/notebooklm.exe"
           cargo test --locked --target $target
           if ($LASTEXITCODE) { exit 1 }
           cargo test --locked --target $target --no-default-features

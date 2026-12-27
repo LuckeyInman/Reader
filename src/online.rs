@@ -484,3 +484,19 @@ fn loopback_legado() {
     book.save(17).unwrap();
     handler.join().unwrap();
 }
+
+impl Book {
+    pub fn refresh(&self, pos: usize) -> Result<Self> {
+        let mut entry = self.entry.clone();
+        if let Backend::Legado(base) = &self.source {
+            entry = shelf(base)?
+                .into_iter()
+                .find(|x| x.url == entry.url)
+                .ok_or("Legado 书架中找不到本书")?;
+        } else {
+            entry.idx = self.index;
+            entry.pos = pos
+        }
+        Self::load(self.source.clone(), entry)
+    }
+}

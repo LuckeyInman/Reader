@@ -49,9 +49,23 @@ const STOP: usize = 18;
 const LAST: usize = 19;
 const COMPACT: usize = 24;
 const ALPHA: usize = 25;
+const EDIT: usize = 40;
+const SAVE: usize = 41;
+const SAVE_AS: usize = 42;
+const SEARCH_WEB: usize = 50;
+const IMPORT_RULES: usize = 51;
+const WEB_URL: usize = 52;
+const SHELF: usize = 53;
+const REFRESH: usize = 54;
+const RELOAD: usize = 55;
+const PREV_CH: usize = 56;
+const NEXT_CH: usize = 57;
+const SYNC: usize = 58;
+const SETUP: usize = 60;
+const HELP: usize = 61;
 const SCALE: [usize; 3] = [20000, 80000, 200000];
 const FILES:&str="书籍与文档\0*.txt;*.md;*.markdown;*.mdown;*.text;*.log;*.csv;*.tsv;*.org;*.adoc;*.rst;*.vtt;*.srt;*.epub;*.mobi;*.azw;*.azw3;*.prc;*.pdf;*.cbz;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.fb2;*.fb2z;*.fbz;*.html;*.htm;*.xhtml;*.xht;*.xml;*.docx;*.pptx;*.odt;*.ods;*.odp;*.fodt;*.sxw\0PDF\0*.pdf\0所有文件\0*.*\0";
-const INTRO:&str="Reader    /    阅读与整理\r\n\r\n按 Ctrl + O 打开，或将一本书拖到窗口中。\r\n\r\n阅读    用目录跳转章节，输入关键词查找正文。PDF 可输入页码跳转。\r\n\r\n整理    在「导出」菜单选择分卷大小，保存 UTF-8 Markdown。\r\n\r\n学习    打开 NotebookLM，添加导出的分卷作为来源。";
+const INTRO:&str="Reader    /    阅读与整理\r\n\r\n按 Ctrl + O 打开，或将一本书拖到窗口中。\r\n\r\n阅读    用目录跳转章节，输入关键词查找正文。PDF 可输入页码跳转。\r\n\r\n整理    在「导出」菜单选择分卷大小，保存 UTF-8 Markdown。\r\n\r\n学习    在「导出」中配置 NotebookLM，再点击「导入笔记本」。";
 fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
 }
@@ -64,9 +78,9 @@ unsafe fn label(h: HWND, s: &str) {
 unsafe fn ask(h: HWND, s: &str, style: u32) -> i32 {
     MessageBoxW(h, wide(s).as_ptr(), wide("Reader · Rust").as_ptr(), style)
 }
-unsafe fn browse(h: HWND) -> Option<PathBuf> {
+unsafe fn pick(h: HWND, filter: &str) -> Option<PathBuf> {
     let mut buf = vec![0; 32768];
-    let filter = wide(FILES);
+    let filter = wide(filter);
     let mut d: OPENFILENAMEW = zeroed();
     d.lStructSize = size_of::<OPENFILENAMEW>() as u32;
     d.hwndOwner = h;
@@ -110,7 +124,7 @@ unsafe fn launch(h: HWND, target: &OsStr) {
     }
 }
 unsafe fn guide(h: HWND) {
-    if ask(h,"1. 打开书籍，在「导出」中选分卷大小，再点「导出 MD」。\n2. 核对导出内容并登录 NotebookLM，创建或打开笔记本。\n3. 点击「添加来源 → 上传文件」，多选 .md 分卷，也可直接上传 PDF。\n4. 选中来源，提问「请按章节总结并标明引用」，或在工作室生成学习资料。\n\n仅上传有权分享的内容。Reader 不会自动上传。\n现在打开 NotebookLM？",MB_YESNO|MB_ICONINFORMATION)==IDYES{
+    if ask(h,"1. 在「导出」中配置目标笔记本。个人版需安装 notebooklm-py 并运行 notebooklm login。点击「导入笔记本」直接上传当前书籍或在线章节。\n2. 核对导出内容并登录 NotebookLM，创建或打开笔记本。\n3. 点击「添加来源 → 上传文件」，多选 .md 分卷，也可直接上传 PDF。\n4. 选中来源，提问「请按章节总结并标明引用」，或在工作室生成学习资料。\n\n仅上传有权分享的内容。也可 Ctrl+E 导出后手动添加。\n现在打开 NotebookLM？",MB_YESNO|MB_ICONINFORMATION)==IDYES{
         launch(h,OsStr::new("https://notebooklm.google.com/"));
     }
 }
@@ -119,7 +133,14 @@ unsafe fn menu() -> HMENU {
     for (title, items) in [
         (
             "文件",
-            vec![(OPEN, "打开…\tCtrl+O"), (LAST, "上次阅读"), (QUIT, "退出")],
+            vec![
+                (OPEN, "打开…\tCtrl+O"),
+                (LAST, "上次阅读"),
+                (EDIT, "编辑 / 结束编辑\tF2"),
+                (SAVE, "保存\tCtrl+S"),
+                (SAVE_AS, "另存为 UTF-8…\tCtrl+Shift+S"),
+                (QUIT, "退出"),
+            ],
         ),
         (
             "阅读",
@@ -151,8 +172,24 @@ unsafe fn menu() -> HMENU {
                 (21, "每卷 2 万字符"),
                 (22, "每卷 8 万字符"),
                 (23, "每卷 20 万字符"),
-                (STOP, "取消分页导出"),
-                (GUIDE, "NotebookLM 使用与导入"),
+                (STOP, "停止提取或导入"),
+                (GUIDE, "一键导入 NotebookLM\tCtrl+I"),
+                (SETUP, "配置目标笔记本…"),
+                (HELP, "NotebookLM 使用说明"),
+            ],
+        ),
+        (
+            "在线",
+            vec![
+                (SEARCH_WEB, "选择书源并搜索…"),
+                (IMPORT_RULES, "导入书源 JSON…"),
+                (WEB_URL, "从目录网址打开…"),
+                (SHELF, "Legado 书架…"),
+                (PREV_CH, "上一章\tCtrl+PgUp"),
+                (NEXT_CH, "下一章\tCtrl+PgDn"),
+                (REFRESH, "刷新目录 / 拉取进度\tF5"),
+                (RELOAD, "刷新本章\tCtrl+F5"),
+                (SYNC, "推送到 Legado\tF9"),
             ],
         ),
     ] {
@@ -169,6 +206,9 @@ enum Output {
     Text(PathBuf, String),
     Page(PathBuf, pdf::Frame),
     Done(PathBuf),
+    Results(crate::online::Backend, Vec<crate::online::Entry>),
+    Chapter(crate::online::Book, PathBuf, String, bool),
+    Notice(String),
     Progress(String),
     Fail(String),
 }
@@ -182,6 +222,8 @@ struct App {
     fonts: [HFONT; 2],
     brush: HBRUSH,
     file: PathBuf,
+    editing: bool,
+    remote: Option<crate::online::Book>,
     text: Arc<String>,
     toc: Vec<usize>,
     frame: Option<pdf::Frame>,
@@ -246,7 +288,7 @@ impl App {
             (LARGE, "A+"),
             (FIND, "查找"),
             (EXPORT, "导出 MD"),
-            (GUIDE, "NotebookLM"),
+            (GUIDE, "导入笔记本"),
         ] {
             controls[id] = control(h, "BUTTON", s, WS_TABSTOP, id);
         }
@@ -289,6 +331,8 @@ impl App {
             fonts: [null_mut(); 2],
             brush: CreateSolidBrush(0xf5fafc),
             file: PathBuf::new(),
+            editing: false,
+            remote: None,
             text: Arc::default(),
             toc: vec![],
             frame: None,
@@ -331,7 +375,8 @@ impl App {
     unsafe fn layout(&mut self) {
         let mut r = zeroed();
         GetClientRect(self.h, &mut r);
-        let pad = self.px(12);
+        let narrow = r.right < self.px(645);
+        let pad = self.px(if narrow { 6 } else { 12 });
         let gap = self.px(6);
         let height = self.px(32);
         let mut x = pad;
@@ -348,7 +393,23 @@ impl App {
             (EXPORT, 84),
             (GUIDE, 120),
         ] {
-            let w = self.px(w);
+            let visible =
+                !self.compact && (!narrow || matches!(i, OPEN | TOC | GUIDE | QUERY | FIND));
+            ShowWindow(self.controls[i], if visible { SW_SHOWNA } else { SW_HIDE });
+            if !visible {
+                continue;
+            }
+            let w = if narrow {
+                match i {
+                    OPEN => self.px(52),
+                    TOC => r.right - pad * 2 - self.px(52) - gap,
+                    GUIDE => self.px(104),
+                    FIND => self.px(48),
+                    _ => r.right - pad * 2 - self.px(152) - gap * 2,
+                }
+            } else {
+                self.px(w)
+            };
             if x + w > r.right - pad && x > pad {
                 x = pad;
                 y += height + gap
@@ -389,6 +450,21 @@ impl App {
     unsafe fn info(&self) {
         let selected = SCALE.iter().position(|n| *n == self.limit).unwrap_or(1) as u32 + 21;
         CheckMenuRadioItem(GetSubMenu(self.bar, 3), 21, 23, selected, MF_BYCOMMAND);
+        if self.editing {
+            label(self.status, "编辑中    Ctrl+S 保存    F2 退出");
+            return;
+        }
+        if let Some(b) = &self.remote {
+            label(
+                self.status,
+                &format!(
+                    "第 {} / {} 章   ·   Ctrl + PgDn 下一章",
+                    b.index + 1,
+                    b.chapters.len()
+                ),
+            );
+            return;
+        }
         let mode = if let Some(f) = &self.frame {
             format!(
                 "{}   {} / {} 页    ·    {}%",
@@ -402,6 +478,13 @@ impl App {
         } else {
             format!("正文   {} 章    ·    字号 {}", self.toc.len(), self.font)
         };
+        if self.area.right < self.px(475) {
+            label(
+                self.status,
+                &format!("{} · {}万字/卷", mode, self.limit / 10000),
+            );
+            return;
+        }
         label(
             self.status,
             &format!(
@@ -440,6 +523,9 @@ impl App {
         if self.rx.is_some() {
             return;
         }
+        if !self.finish_edit() {
+            return;
+        }
         self.start(Box::new(move |_, _| {
             if pdf::supported(&p) {
                 let _rt = pdf::Runtime::init()?;
@@ -451,12 +537,32 @@ impl App {
             }
         }));
     }
-    unsafe fn export(&mut self) {
+    unsafe fn export(&mut self, send: bool) {
         if self.file.as_os_str().is_empty() {
             ask(self.h, "请先打开一本书。", MB_OK);
             return;
         }
-        let Some(folder) = folder(self.h) else { return };
+        if !self.finish_edit() {
+            return;
+        }
+        let target = if send {
+            match self.notebook(false) {
+                Ok(Some(t)) => Some(t),
+                Ok(None) => return,
+                Err(e) => {
+                    ask(self.h, &e.to_string(), MB_ICONWARNING);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        let folder = if send {
+            self.config.clone()
+        } else {
+            let Some(folder) = folder(self.h) else { return };
+            folder
+        };
         let file = self.file.clone();
         let text = self.text.clone();
         let limit = self.limit;
@@ -480,7 +586,14 @@ impl App {
             if cancel.load(Ordering::Relaxed) {
                 return Err("已取消导出".into());
             }
-            Ok(Output::Done(books::export(&folder, &file, &text, limit)?))
+            let dir = books::export(&folder, &file, &text, limit)?;
+            if let Some(target) = target {
+                let result = target.upload(&dir, tx, cancel);
+                let _ = std::fs::remove_dir_all(&dir);
+                result
+            } else {
+                Ok(Output::Done(dir))
+            }
         }));
     }
 
@@ -526,6 +639,7 @@ impl App {
     }
     unsafe fn changed(&mut self, p: PathBuf) {
         self.save("progress");
+        self.remote = None;
         self.file = p;
         let _ = std::fs::write(
             self.config.join("last"),
@@ -545,6 +659,42 @@ impl App {
         label(self.controls[QUERY], "");
         SendMessageW(self.controls[TOC], CB_RESETCONTENT, 0, 0);
     }
+    unsafe fn show_text(&mut self, p: PathBuf, s: String) {
+        self.changed(p);
+        self.frame = None;
+        label(self.controls[FIND], "查找");
+        self.text = Arc::new(s.replace('\n', "\r\n"));
+        let combo = self.controls[TOC];
+        let mut offset = 0;
+        SendMessageW(combo, WM_SETREDRAW, 0, 0);
+        for l in self.text.split_inclusive('\n') {
+            if books::heading(l) {
+                let name: String = l
+                    .trim()
+                    .trim_start_matches('#')
+                    .trim_start()
+                    .chars()
+                    .take(80)
+                    .collect();
+                self.toc.push(offset);
+                SendMessageW(combo, CB_ADDSTRING, 0, wide(name).as_ptr() as isize);
+                if self.toc.len() >= 5000 {
+                    break;
+                }
+            }
+            offset += l.encode_utf16().count()
+        }
+        if self.toc.is_empty() {
+            SendMessageW(combo, CB_ADDSTRING, 0, wide("正文").as_ptr() as isize);
+        }
+        SendMessageW(combo, CB_SETCURSEL, 0, 0);
+        SendMessageW(combo, WM_SETREDRAW, 1, 0);
+        InvalidateRect(combo, null(), 1);
+        label(self.body, &self.text);
+        ShowWindow(self.body, SW_SHOW);
+        SetFocus(self.body);
+        self.restore("progress");
+    }
     unsafe fn poll(&mut self) {
         let Some(rx) = &self.rx else { return };
         let result = match rx.try_recv() {
@@ -559,41 +709,17 @@ impl App {
         self.rx = None;
         KillTimer(self.h, 1);
         match result {
-            Output::Text(p, s) => {
-                self.changed(p);
-                self.frame = None;
-                label(self.controls[FIND], "查找");
-                self.text = Arc::new(s.replace('\n', "\r\n"));
-                let combo = self.controls[TOC];
-                let mut offset = 0;
-                SendMessageW(combo, WM_SETREDRAW, 0, 0);
-                for l in self.text.split_inclusive('\n') {
-                    if books::heading(l) {
-                        let name: String = l
-                            .trim()
-                            .trim_start_matches('#')
-                            .trim_start()
-                            .chars()
-                            .take(80)
-                            .collect();
-                        self.toc.push(offset);
-                        SendMessageW(combo, CB_ADDSTRING, 0, wide(name).as_ptr() as isize);
-                        if self.toc.len() >= 5000 {
-                            break;
-                        }
-                    }
-                    offset += l.encode_utf16().count()
+            Output::Text(p, s) => self.show_text(p, s),
+            Output::Chapter(book, p, s, cached) => self.display_chapter(book, p, s, cached),
+            Output::Results(source, mut items) => {
+                let title = items.iter().map(|e| e.label()).collect::<Vec<_>>();
+                if let Some(i) = self.choose("选择书籍", &title) {
+                    self.catalog(source, items.remove(i));
+                    return;
                 }
-                if self.toc.is_empty() {
-                    SendMessageW(combo, CB_ADDSTRING, 0, wide("正文").as_ptr() as isize);
-                }
-                SendMessageW(combo, CB_SETCURSEL, 0, 0);
-                SendMessageW(combo, WM_SETREDRAW, 1, 0);
-                InvalidateRect(combo, null(), 1);
-                label(self.body, &self.text);
-                ShowWindow(self.body, SW_SHOW);
-                SetFocus(self.body);
-                self.restore("progress");
+            }
+            Output::Notice(s) => {
+                ask(self.h, &s, MB_ICONINFORMATION);
             }
             Output::Page(p, frame) => {
                 let fresh = p != self.file;
@@ -621,7 +747,7 @@ impl App {
             }
             Output::Done(dir) => {
                 launch(self.h, dir.as_os_str());
-                guide(self.h);
+                label(self.status, "已导出 Markdown 分卷");
             }
             Output::Fail(err) => {
                 self.auto = false;
@@ -761,12 +887,35 @@ impl App {
         self.layout();
     }
     unsafe fn command(&mut self, id: usize) {
-        if self.rx.is_some() && !matches!(id, STOP | QUIT | GUIDE | FULL | DARK | COMPACT | ALPHA) {
+        if self.rx.is_some() && !matches!(id, STOP | QUIT | FULL | DARK | COMPACT | ALPHA) {
+            return;
+        }
+        if self.editing && matches!(id, SEARCH_WEB..=SYNC | TOC | AUTO) && !self.finish_edit() {
             return;
         }
         match id {
+            EDIT => {
+                self.begin_edit();
+                return;
+            }
+            SAVE | SAVE_AS => {
+                self.write_edit(id == SAVE_AS);
+                return;
+            }
+            SEARCH_WEB..=SYNC => {
+                if let Err(e) = self.network(id) {
+                    ask(self.h, &e.to_string(), MB_ICONWARNING);
+                }
+                return;
+            }
+            SETUP => {
+                if let Err(e) = self.notebook(true) {
+                    ask(self.h, &e.to_string(), MB_ICONWARNING);
+                }
+                return;
+            }
             OPEN => {
-                if let Some(p) = browse(self.h) {
+                if let Some(p) = pick(self.h, FILES) {
                     self.open(p, 0)
                 }
             }
@@ -802,15 +951,18 @@ impl App {
             }
             TOC => {
                 let i = SendMessageW(self.controls[TOC], CB_GETCURSEL, 0, 0) as usize;
-                if let Some(&n) = self.toc.get(i) {
+                if self.remote.is_some() {
+                    self.goto_chapter(i);
+                    return;
+                } else if let Some(&n) = self.toc.get(i) {
                     self.jump(n)
                 }
             }
-            EXPORT => {
-                self.export();
+            EXPORT | GUIDE => {
+                self.export(id == GUIDE);
                 return;
             }
-            GUIDE => guide(self.h),
+            HELP => guide(self.h),
             MARK => {
                 self.save("mark");
                 label(self.status, "已保存当前位置为本书书签");
@@ -917,8 +1069,8 @@ unsafe extern "system" fn window(h: HWND, msg: u32, w: usize, l: isize) -> isize
         let info = &mut *(l as *mut MINMAXINFO);
         let dpi = GetDpiForWindow(h).max(96) as i32;
         info.ptMinTrackSize = POINT {
-            x: 360 * dpi / 96,
-            y: 380 * dpi / 96,
+            x: 268 * dpi / 96,
+            y: 290 * dpi / 96,
         };
         return 0;
     }
@@ -996,6 +1148,9 @@ unsafe extern "system" fn window(h: HWND, msg: u32, w: usize, l: isize) -> isize
                 return Some(a.brush as isize);
             }
             WM_CLOSE => {
+                if !a.finish_edit() {
+                    return Some(0);
+                }
                 a.save("progress");
                 a.cancel.store(true, Ordering::Relaxed);
                 DestroyWindow(h);
@@ -1015,6 +1170,20 @@ unsafe fn key(msg: &MSG) -> bool {
     let k = msg.wParam as u16;
     let id = match (ctrl, k) {
         (true, 79) => OPEN,
+        (_, VK_F2) => EDIT,
+        (true, 83) => {
+            if GetKeyState(VK_SHIFT as i32) < 0 {
+                SAVE_AS
+            } else {
+                SAVE
+            }
+        }
+        (true, 73) => GUIDE,
+        (true, VK_F5) => RELOAD,
+        (_, VK_F5) => REFRESH,
+        (_, VK_F9) => SYNC,
+        (true, VK_NEXT) => NEXT_CH,
+        (true, VK_PRIOR) => PREV_CH,
         (true, 69) => EXPORT,
         (true, 68) => MARK,
         (true, 66) => BACK,
@@ -1035,6 +1204,9 @@ unsafe fn key(msg: &MSG) -> bool {
     APP.with(|c| {
         let state = c.borrow();
         let a = state.as_ref().unwrap();
+        if a.editing && msg.hwnd == a.body && matches!(k, VK_RETURN | VK_NEXT | VK_PRIOR) {
+            return false;
+        }
         if k == VK_ESCAPE && a.full.is_none() && !a.compact {
             return false;
         }
@@ -1071,8 +1243,8 @@ pub unsafe fn run() {
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
-        (1020 * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN) * 9 / 10),
-        (820 * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN) * 9 / 10),
+        (300 * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN) * 9 / 10),
+        (500 * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN) * 9 / 10),
         null_mut(),
         bar,
         instance,
@@ -1150,6 +1322,7 @@ mod tests {
             let text = "第一章 测试\n".to_owned() + &"阅读正文\n".repeat(500) + "第二章 验证";
             let (tx, rx) = mpsc::channel();
             app.rx = Some(rx);
+            std::fs::write(&p, &text).unwrap();
             tx.send(Output::Text(p, text)).unwrap();
             app.poll();
             assert_eq!(app.toc.len(), 2);
@@ -1166,6 +1339,23 @@ mod tests {
             app.command(ALPHA);
             assert_eq!(app.alpha, 215);
             assert!(app.dark && app.font == 22);
+            MoveWindow(h, 0, 0, 300, 500, 0);
+            app.layout();
+            assert!(app.area.bottom - app.area.top > 200);
+            app.command(EDIT);
+            assert!(app.editing);
+            SendMessageW(app.body, EM_SETSEL, 0, 0);
+            SendMessageW(
+                app.body,
+                windows_sys::Win32::UI::Controls::EM_REPLACESEL,
+                1,
+                wide("测试编辑").as_ptr() as isize,
+            );
+            app.command(SAVE);
+            assert!(!app.editing);
+            assert!(std::fs::read_to_string(&app.file)
+                .unwrap()
+                .starts_with("测试编辑"));
             std::fs::remove_dir_all(&app.config).unwrap();
             DestroyWindow(h);
             DestroyMenu(bar);
@@ -1176,3 +1366,7 @@ mod tests {
         }
     }
 }
+mod dialog;
+mod edit;
+mod import;
+mod network;
