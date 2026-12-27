@@ -1,4 +1,4 @@
-# Reader 4.0 · Windows 阅读指南
+# Reader 4.1 · Windows 阅读指南
 
 解压 ZIP，双击 Reader.exe。运行时只需这个文件。支持 Windows 10 2004 及以上版本和 Windows 11。推荐 64 位系统使用 x64。32 位系统请用 x86。
 
@@ -11,7 +11,7 @@
 
 ## 打开和阅读
 
-按 Ctrl + O、拖放文件或将文件路径传给 Reader.exe。进入「文件 → 上次阅读」可重新打开上次的书。最近路径、阅读位置和每本书的一个书签保存在本机 %LOCALAPPDATA%\ReaderRust 中。
+初始窗口为 300 × 500 逻辑像素，随系统 DPI 缩放。窄窗口下可通过菜单和快捷键使用收起的功能。按 Ctrl + O、拖放文件或将文件路径传给 Reader.exe。进入「文件 → 上次阅读」可重新打开上次的书。最近路径、阅读位置和每本书的一个书签保存在本机 %LOCALAPPDATA%\ReaderRust 中。
 
 | 操作 | 快捷键或方法 |
 | --- | --- |
@@ -36,15 +36,62 @@
 
 正文、解压选中的 XML 或单张图片分别有 64 MiB 的处理限制。大型文件在 32 位系统上可能更早触及可用内存上限。
 
+## 在线书源与旧缓存
+
+在「在线 → 选择书源并搜索」中选择站点，输入书名或作者，双击搜索结果。使用顶部下拉框、Ctrl + PgUp 和 Ctrl + PgDn 切换章节。在一章末尾继续按 PgDn 可进入下一章。F5 更新目录，Ctrl + F5 重新获取本章。
+
+「在线 → 导入书源 JSON」接受旧版 Reader 的单个规则对象或规则数组。它会替换自定义列表。可参考 [JSON 示例](https://github.com/LuckeyInman/Reader/blob/v4.1.0/misc/bs.json) 和 [旧版规则说明](https://github.com/LuckeyInman/Reader/blob/v4.1.0/doc/bs.md)。只导入可信的规则。搜索词将发给所选站点。
+
+- 支持 GET、表单 POST、UTF-8 或 GBK 关键词、HTML XPath、常用 JSON 路径和前缀拼接。提供目录及正文翻页、关键词和轻量正则过滤。每次最多处理 50 页目录或 30 页正文。
+- 「从目录网址打开」会列出页面链接，尝试从 article、#content 或 .content 读取正文。复杂网站建议使用专用规则。站点改版、登录、验证码或 JavaScript 动态页面可能导致解析失败。
+- 在线正文按章缓存到本机。刷新失败时可回退到缓存。打开旧版 .ol 或 .web 文件仅显示已经下载的正文，不会自动恢复旧版网络会话。导出与一键导入按当前已打开内容处理，不会抓取整本连载。
+
+## Legado 手机书架
+
+1. 在手机「阅读」中打开 Web 服务，让电脑和手机接入同一个可信局域网。使用手机上显示的地址。
+2. 选择「在线 → Legado 书架」，输入完整地址，例如 `http://192.168.1.100:1122`。双击书名，Reader 会读取目录、当前章和手机端进度。
+3. F5 拉取手机进度。F9 把当前章和位置写回手机。位置基于正文首个可见行，排版不同可能产生偏差。
+4. 可在「在线」中勾选「本书自动同步进度」。每 10 秒检查一次。两端都更新而位置不同会暂停，此时使用 F5 或 F9 选择要保留的进度。切换书籍、断网或关闭程序后需要重新开启。关闭前若要立即保存，请按 F9 并等到同步完成。
+
+## 编辑文字
+
+打开 TXT、Markdown 或其他纯文本，按 F2 开始编辑。Ctrl + S 保存并回到阅读模式，Ctrl + Shift + S 另存为新的 UTF-8 文件。修改后再次按 F2、打开其他文件或退出，程序会询问是否保存。
+
+保存前检查磁盘内容；如果其他程序已改动原文，请另存为新文件。原地保存尽量保留 UTF-8、UTF-16 BOM、GB18030 与原有换行方式。混合换行会统一。PDF、EPUB、办公文档及在线章节请先导出 Markdown，再编辑副本。
+
 ## 拆分与导入 NotebookLM
 
-1. 选择「导出」中的每卷 2 万、8 万或 20 万字符。默认 8 万。按 Ctrl + E 选择现有目录，Reader 会创建独立子目录并打开。原文件不变。
-2. 导出文件使用 UTF-8，按编号排列，每卷增加书名和序号。程序优先在分卷后半段的标题或换行处断开。超长段落会按 Unicode 字符切开，代码块和表格可能跨卷。PDF、漫画及图片输出按页标注。若仅需原始版面，可直接上传 PDF。
-3. 核对正文，点击 NotebookLM 按钮并确认打开 [NotebookLM](https://notebooklm.google.com/)。登录 Google 账号，创建或打开一个笔记本。
-4. 选择「添加来源 → 上传文件」，多选刚才生成的 .md。来源较多时可按主题分批上传，实际配额以账号显示为准。Reader 不读取 Google 凭据，也不会自动上传文件。
-5. 选中相关来源，试问「按时间顺序列出关键事件，并引述来源和页码」或「列出各章观点和相互矛盾的证据」。点击引用核查，也可以在工作室生成学习资料。修改本地分卷后需重新导入相应文件。
+「导出」菜单提供每卷 2 万、8 万或 20 万字符，默认 8 万。优先在标题或换行处切开，长段落按 Unicode 字符切分。每卷包含书名和序号，PDF 和图片带页码。表格及代码块可能跨卷。
 
-请只上传有权分享的内容。[Google 来源帮助](https://support.google.com/notebooklm/answer/16215270?hl=zh-Hans)
+### 个人账号一次性配置
+
+一键导入使用可选的第三方 [notebooklm-py](https://github.com/teng-lin/notebooklm-py)。它不是 Google 官方客户端，可能受网页或接口调整影响。登录状态由该工具在本机管理。请在信任该工具后安装。它的 Python 环境与首次登录需要的浏览器不计入 Reader 压缩包，单独阅读和导出不需要它们。
+
+1. 安装好 uv 后，在 PowerShell 中运行以下命令。如果已安装兼容 CLI，直接登录并查找路径即可。
+
+```powershell
+uv tool install "notebooklm-py[browser]"
+notebooklm login
+(Get-Command notebooklm.exe).Source
+```
+
+2. 在 [NotebookLM](https://notebooklm.google.com/) 中创建或打开一个笔记本，复制该笔记本的完整网址。
+3. 在 Reader 选择「导出 → 配置目标笔记本」，粘贴网址，选择上面查到的 notebooklm.exe 并确认。使用不同账号时先核对 CLI 登录的账号。
+
+### 一键上传
+
+打开书籍后，点击「导入笔记本」或按 Ctrl + I。配置后该操作会直接上传当前文件的正文或当前在线章节。仅上传有权分享的内容。Reader 自动拆分、依次提交并尝试清理临时分卷。可通过「导出 → 停止提取或导入」在当前页或当前卷完成后停止。
+
+提交成功后到目标笔记本查看来源，等待 Google 完成解析。可勾选相应卷，提问“按章节列出关键论点并标注引用”，点击引用核对。重复导入可能产生重复来源。部分失败时，请先核对已提交卷数和笔记本中实际存在的来源。
+
+### 企业账号
+
+具有 [NotebookLM Enterprise 来源 API](https://docs.cloud.google.com/gemini/enterprise/notebooklm-enterprise/docs/api-notebooks-sources) 权限的用户可直接通过 Google API 导入，不需要第三方 CLI。配置目标时填写 `projects/项目编号/locations/global/notebooks/笔记本ID`，也支持 us 和 eu。用已授权的进程环境变量 `READER_GOOGLE_TOKEN` 向 Reader 提供有效的短期访问令牌。不要把令牌填进网址或笔记本设置。令牌过期后重新授权并重启 Reader。
+
+### 只在本地导出
+
+Ctrl + E 只生成本地 Markdown，不上传。也可以手动在 NotebookLM 的「添加来源 → 上传文件」中多选 .md 或上传原 PDF。[Google 来源帮助](https://support.google.com/notebooklm/answer/16215270?hl=zh-Hans)
+
 
 ## 命令行批量处理
 
@@ -57,7 +104,3 @@ Get-ChildItem ".\Books" -File | ForEach-Object {
     if ($reader.ExitCode -ne 0) { Write-Warning $_.Name }
 }
 ```
-
-## 从 3.2 升级
-
-4.0 聚焦本地阅读和资料整理，独立保存阅读进度。旧版的在线书源、Legado、.ol / .web 缓存和文字编辑没有移植。需要这些功能时可并行使用 [3.2.0](https://github.com/LuckeyInman/Reader/releases/tag/v3.2.0)。
